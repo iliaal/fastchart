@@ -429,9 +429,8 @@ Cross-cutting features available on most chart types:
 ## Examples
 
 A gallery of code + rendered chart pairs lives in
-[`docs/README.md`](docs/README.md). Seventy-two runnable scripts in
-[`docs/examples/`](docs/examples/) regenerate the images and exercise
-every public method on the API surface.
+[`docs/README.md`](docs/README.md). Seventy-one runnable scripts in
+[`docs/examples/`](docs/examples/) regenerate the images.
 
 ## Public classes
 
