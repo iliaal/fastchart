@@ -8648,7 +8648,15 @@ ZEND_METHOD(FastChart_Chart, renderToFile)
     }
 
     if (fastchart_path_ends_with_svg(ZSTR_VAL(path), ZSTR_LEN(path))) {
-        (void)quality;
+        /* SVG/PDF ignore quality, but the documented 0 / 1..100
+         * contract still applies so a typo fails the same way
+         * on every extension. */
+        if (quality < 0 || quality > 100) {
+            zend_value_error(
+                "FastChart\\Chart::renderToFile() quality must be 0 "
+                "(use per-format default) or in [1, 100]");
+            RETURN_THROWS();
+        }
         if (php_check_open_basedir(ZSTR_VAL(path))) {
             if (!EG(exception)) {
                 zend_throw_error(NULL,
@@ -8662,7 +8670,15 @@ ZEND_METHOD(FastChart_Chart, renderToFile)
     }
 
     if (fastchart_path_ends_with_pdf(ZSTR_VAL(path), ZSTR_LEN(path))) {
-        (void)quality;
+        /* SVG/PDF ignore quality, but the documented 0 / 1..100
+         * contract still applies so a typo fails the same way
+         * on every extension. */
+        if (quality < 0 || quality > 100) {
+            zend_value_error(
+                "FastChart\\Chart::renderToFile() quality must be 0 "
+                "(use per-format default) or in [1, 100]");
+            RETURN_THROWS();
+        }
         if (php_check_open_basedir(ZSTR_VAL(path))) {
             if (!EG(exception)) {
                 zend_throw_error(NULL,
