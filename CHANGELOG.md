@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `renderToFile()` on Chart and Symbol rejects a quality outside 0..100 for
+  `.svg` and `.pdf` paths with the same `ValueError` the raster formats throw,
+  instead of silently writing the file.
+
 ### CI
 
 - The build without libpng, libjpeg-turbo, and libwebp now runs the full
