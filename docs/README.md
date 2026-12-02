@@ -91,7 +91,8 @@ labels.
 
 `setOrientation(BAR_HORIZONTAL)` swaps the axes so long category labels
 fit along Y. Two `addVerticalBand` calls highlight the SLA
-threshold.
+threshold. Band labels (`'SLA'`, `'over SLA'`) are accepted but not
+drawn yet.
 
 ```php
 (new FastChart\BarChart(680, 380))
@@ -251,8 +252,9 @@ Half-circle gauge with three colored zones. `setZones` takes a list of
 
 ## 11. Plot bands + line annotations
 
-`addHorizontalBand` shades a Y-range region; `addHorizontalLine` and
-`addVerticalLine` draw dashed reference lines with optional labels.
+`addHorizontalBand` shades a Y-range region; its label argument is
+accepted but not drawn yet. `addHorizontalLine` and `addVerticalLine`
+draw dashed reference lines with optional labels.
 
 ```php
 (new FastChart\LineChart(720, 380))
