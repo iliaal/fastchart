@@ -374,7 +374,9 @@ abstract class Chart
      * `$color` is a 24-bit RGB. `$alpha` uses the 0..127 convention
      * (0 = opaque, 127 = fully transparent), defaulting to 64 for a
      * visible-but-translucent overlay. Up to 16 bands per chart
-     * (shared budget with addVerticalBand).
+     * (shared budget with addVerticalBand). `$label` must be at most
+     * 8192 bytes with no embedded NUL, but no chart type draws it
+     * yet: a labeled band renders the same as an unlabeled one.
      *
      * Supported by AreaChart, BarChart, BoxPlot, BubbleChart,
      * LineChart, ScatterChart, StockChart, Waterfall, and ParetoChart;
