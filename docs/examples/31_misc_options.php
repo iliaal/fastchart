@@ -7,7 +7,9 @@
  *     pixel coordinates instead of letting the layout helper pick. Useful
  *     when stitching multiple chart fragments into one outer SVG document.
  *   - setStrict(true)                  : reject non-numeric Line/Area/Bar
- *     setSeries cells with a TypeError instead of silently coercing to NaN
+ *     setSeries cells and malformed Funnel stages with a TypeError instead
+ *     of silently coercing to NaN; renders throw ValueError when labels
+ *     overflow a per-render text budget instead of omitting them
  *   - setBoxWidth(percent)             : boxplot box width as a percent of
  *     the per-category slot
  *   - setBackgroundImage(path)         : draw an image behind the chart

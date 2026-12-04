@@ -420,7 +420,9 @@ Cross-cutting features available on most chart types:
 - Strict-mode input validation (`setStrict(true)` on Line / Area / Bar
   `setSeries()` and Funnel `setStages()` rejects malformed cells with
   a `TypeError` instead of silently coercing to NaN; other families
-  parse best-effort).
+  parse best-effort). Strict mode also makes a render throw
+  `ValueError` when labels overflow a per-render text budget, where
+  the default omits the extra labels.
 - Background images, drop shadows, anti-aliased lines and markers.
 - Image map output: `getImageMap()` returns HTML hot-spots over bars,
   slices, and points; `getImageMapAreas()` returns the same geometry
