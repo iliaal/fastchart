@@ -682,7 +682,9 @@ carrying `'shape'` (`'rect'`, `'circle'`, or `'poly'`), HTML
 - `setPlotRect(x0, y0, x1, y1)`: pin the plot area to fixed pixel
   coordinates, for example to compose two charts on one canvas
 - `setStrict(true)`: TypeError on non-numeric Line/Area/Bar series
-  cells and malformed Funnel stages instead of best-effort parsing
+  cells and malformed Funnel stages instead of best-effort parsing,
+  and a render-time ValueError when labels overflow a per-render
+  text budget (see "Strict mode and best-effort parsing")
 - `setBoxWidth(percent)`: boxplot box width as a percent of slot
 - `setBackgroundImage(path)`: bitmap behind the chart; PNG/JPEG only;
   open_basedir-checked at draw time
@@ -1054,6 +1056,16 @@ better than aborting the render. Tests such as
 
 If you need hard validation for other chart types, validate the
 array yourself before passing it to the setter.
+
+Strict mode also applies at render time, on any chart type that
+draws these labels. Each render has two 65,536-byte label-text
+budgets: one for per-element labels (for example value labels, pie
+percentages and heatmap cell values) and one for axis tick labels
+built from a format string, such as `setXAxisLabelFormat()`. By
+default, labels past a budget are omitted and the render succeeds.
+With `setStrict(true)`, the render throws `ValueError`. Tests
+`521_value_label_budget_strict.phpt` and
+`524_tick_label_render_budget.phpt` cover both modes.
 
 ## See also
 
