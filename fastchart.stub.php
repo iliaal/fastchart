@@ -283,7 +283,15 @@ abstract class Chart
      * Treemap/Waterfall/Heatmap/Sunburst/Sankey/etc.)
      * are best-effort: malformed entries are silently dropped
      * (or turned into NaN) even when setStrict(true) is used.
-     * See docs/README.md "Strict mode coverage and best-effort families".
+     * See docs/README.md "Strict mode and best-effort parsing".
+     *
+     * Strict mode also applies at render time, on any chart type that
+     * draws these labels. Each render has two 65,536-byte label-text
+     * budgets: one for per-element labels (for example value labels,
+     * pie percentages and heatmap cell values) and one for axis tick
+     * labels built from a format string, such as setXAxisLabelFormat().
+     * By default, labels past a budget are omitted and the render
+     * succeeds. With setStrict(true), the render throws ValueError.
      */
     public function setStrict(bool $strict): static {}
 
