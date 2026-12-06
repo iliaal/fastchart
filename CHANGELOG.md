@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `.svg` and `.pdf` paths with the same `ValueError` the raster formats throw,
   instead of silently writing the file.
 
+### Performance
+
+- Color lookup during rendering stays fast when many colors share one
+  channel, such as scatter plots colored by separate red and green scales.
+
 ### CI
 
 - The build without libpng, libjpeg-turbo, and libwebp now runs the full

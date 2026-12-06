@@ -195,10 +195,12 @@ void fastchart_target_pdf_abort(fastchart_target_t *t)
  * Color                                                         *
  * ============================================================ */
 
-/* Fibonacci-hash slot for a packed rgba key. */
+/* Put the high half of the product first so red and green affect small
+ * power-of-two tables even when blue is constant. */
 static inline int fc_color_slot(uint32_t key, int mask)
 {
-    return (int)((key * 2654435761u) & (uint32_t)mask);
+    uint32_t hash = key * 2654435761u;
+    return (int)(((hash >> 16) | (hash << 16)) & (uint32_t)mask);
 }
 
 static void fc_color_hash_grow(fastchart_target_t *t)
