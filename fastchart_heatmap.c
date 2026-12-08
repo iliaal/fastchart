@@ -42,13 +42,15 @@ int fastchart_heatmap_render_to_target(fastchart_heatmap_obj *self, fastchart_ta
         return -1;
     }
 
+    fastchart_obj *base = (fastchart_obj *)self;
     fastchart_palette pal;
     fastchart_palette_init(t, (int)self->theme, &pal);
-    fastchart_palette_apply_overrides(t, (fastchart_obj *)self, &pal);
+    fastchart_palette_apply_overrides(t, base, &pal);
 
     int W, H;
     fastchart_target_get_dims(t, &W, &H);
-    fastchart_paint_canvas_bg(t, (fastchart_obj *)self, &pal);
+    fastchart_paint_canvas_bg(t, base, &pal);
+    bool reveal_canvas = base->transparent_bg || base->bg_image_path || base->has_plot_rect;
 
     int top_pad = 12;
     int title_h = 0;
@@ -115,25 +117,24 @@ int fastchart_heatmap_render_to_target(fastchart_heatmap_obj *self, fastchart_ta
             if (cell_x1 < cell_x0) cell_x1 = cell_x0;
 
             double v = self->grid.cells[r * cols + c];
-            int color;
+            bool has_value = isfinite(v);
             int cell_rgb = 0;
-            if (!isfinite(v)) {
-                color = pal.bg;  /* missing data leaves the canvas bg showing */
-                cell_rgb = (int)(fastchart_target_color_to_rgba(t, pal.bg) & 0xFFFFFF);
-            } else {
-                double tv = fastchart_normalize_finite(v, v_min, v_max);
-                cell_rgb = fastchart_lerp_rgb(rgb_lo, rgb_hi, tv);
-                color = fastchart_target_color_rgb(t, cell_rgb);
+            if (has_value || !reveal_canvas) {
+                int color = pal.bg;
+                if (has_value) {
+                    double tv = fastchart_normalize_finite(v, v_min, v_max);
+                    cell_rgb = fastchart_lerp_rgb(rgb_lo, rgb_hi, tv);
+                    color = fastchart_target_color_rgb(t, cell_rgb);
+                }
+                fastchart_target_rect(t, cell_x0, cell_y0,
+                                      cell_x1 - cell_x0 + 1, cell_y1 - cell_y0 + 1,
+                                      color, 1, 0);
             }
-            fastchart_target_rect(t, cell_x0, cell_y0,
-                                  cell_x1 - cell_x0 + 1, cell_y1 - cell_y0 + 1,
-                                  color, 1, 0);
             fastchart_target_rect(t, cell_x0, cell_y0,
                                   cell_x1 - cell_x0 + 1, cell_y1 - cell_y0 + 1,
                                   pal.border, 0, 1);
 
-            fastchart_obj *base = (fastchart_obj *)self;
-            if (base->show_values && label_font && isfinite(v)) {
+            if (base->show_values && label_font && has_value) {
                 int cell_w = cell_x1 - cell_x0 + 1;
                 int cell_h = cell_y1 - cell_y0 + 1;
                 if (cell_w < (int)(label_size * 2.5) || cell_h < (int)(label_size * 1.6)) continue;
