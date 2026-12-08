@@ -69,43 +69,6 @@ static void fastchart_sunburst_compute_wedges(
     }
 }
 
-/* Build a 4-point ring-arc polygon (a "quadrilateral" with the
- * inner / outer edges sampled along the arc). We approximate the
- * arc with a chord-fan: split the angular span into segments of at
- * most ~6 degrees so the polygon edges hug the true arc. */
-static int fastchart_sunburst_ring_polygon(
-    int cx, int cy, double r_inner, double r_outer,
-    double a0, double a1,
-    fastchart_point_t *out, int max_pts)
-{
-    /* Range-check before the cast: (int) of a NaN or huge span is
-     * undefined. */
-    double span_seg = ceil((a1 - a0) / (M_PI / 30.0));
-    int seg = 1;
-    if (span_seg > 1.0) {
-        seg = span_seg < (double)max_pts ? (int)span_seg : max_pts;
-    }
-    /* Need 2*(seg+1) points: outer arc forward + inner arc backward. */
-    int needed = 2 * (seg + 1);
-    if (needed > max_pts) {
-        seg = max_pts / 2 - 1;
-    }
-    int n = 0;
-    for (int i = 0; i <= seg; i++) {
-        double a = a0 + (a1 - a0) * i / seg;
-        out[n].x = cx + (int)(r_outer * cos(a) + 0.5);
-        out[n].y = cy + (int)(r_outer * sin(a) + 0.5);
-        n++;
-    }
-    for (int i = seg; i >= 0; i--) {
-        double a = a0 + (a1 - a0) * i / seg;
-        out[n].x = cx + (int)(r_inner * cos(a) + 0.5);
-        out[n].y = cy + (int)(r_inner * sin(a) + 0.5);
-        n++;
-    }
-    return n;
-}
-
 int fastchart_sunburst_render_to_target(fastchart_sunburst_obj *self, fastchart_target_t *t)
 {
     fastchart_palette pal;
@@ -179,9 +142,9 @@ int fastchart_sunburst_render_to_target(fastchart_sunburst_obj *self, fastchart_
                 color = pal.series[leaf_idx % FASTCHART_PALETTE_SERIES_N];
                 leaf_idx++;
             }
-            int npts = fastchart_sunburst_ring_polygon(
+            int npts = fastchart_ring_polygon(
                 cx, cy, r0, r1,
-                wedges[i].start_rad, wedges[i].end_rad,
+                wedges[i].start_rad, wedges[i].end_rad, M_PI / 30.0,
                 pts, (int)(sizeof(pts) / sizeof(pts[0])));
             if (npts >= 4) {
                 fastchart_target_polygon(t, pts, npts, color, 1, 0);
@@ -190,8 +153,10 @@ int fastchart_sunburst_render_to_target(fastchart_sunburst_obj *self, fastchart_
         }
     }
 
-    fastchart_target_ellipse(t, cx, cy, inner_hole, inner_hole,
-                             pal.bg, 1, 0);
+    if (!fastchart_reveals_canvas((fastchart_obj *)self)) {
+        fastchart_target_ellipse(t, cx, cy, inner_hole, inner_hole,
+                                 pal.bg, 1, 0);
+    }
     fastchart_target_ellipse(t, cx, cy, inner_hole, inner_hole,
                              pal.border, 0, 1);
     const char *font = fastchart_resolve_font((fastchart_obj *)self, FC_FONT_LABEL);

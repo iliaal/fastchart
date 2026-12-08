@@ -50,7 +50,7 @@ int fastchart_heatmap_render_to_target(fastchart_heatmap_obj *self, fastchart_ta
     int W, H;
     fastchart_target_get_dims(t, &W, &H);
     fastchart_paint_canvas_bg(t, base, &pal);
-    bool reveal_canvas = base->transparent_bg || base->bg_image_path || base->has_plot_rect;
+    bool reveal_canvas = fastchart_reveals_canvas(base);
 
     int top_pad = 12;
     int title_h = 0;

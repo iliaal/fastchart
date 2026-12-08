@@ -1182,6 +1182,48 @@ void fastchart_paint_canvas_bg(fastchart_target_t *t, fastchart_obj *chart,
     }
 }
 
+bool fastchart_reveals_canvas(const fastchart_obj *chart)
+{
+    return chart->transparent_bg || chart->bg_image_path || chart->has_plot_rect;
+}
+
+/* Build a ring-arc polygon (a "quadrilateral" with the inner / outer
+ * edges sampled along the arc). We approximate the arc with a
+ * chord-fan: split the angular span into segments of at most max_step
+ * radians so the polygon edges hug the true arc. */
+int fastchart_ring_polygon(
+    int cx, int cy, double r_inner, double r_outer,
+    double a0, double a1, double max_step,
+    fastchart_point_t *out, int max_pts)
+{
+    /* Range-check before the cast: (int) of a NaN or huge span is
+     * undefined. */
+    double span_seg = ceil((a1 - a0) / max_step);
+    int seg = 1;
+    if (span_seg > 1.0) {
+        seg = span_seg < (double)max_pts ? (int)span_seg : max_pts;
+    }
+    /* Need 2*(seg+1) points: outer arc forward + inner arc backward. */
+    int needed = 2 * (seg + 1);
+    if (needed > max_pts) {
+        seg = max_pts / 2 - 1;
+    }
+    int n = 0;
+    for (int i = 0; i <= seg; i++) {
+        double a = a0 + (a1 - a0) * i / seg;
+        out[n].x = cx + (int)(r_outer * cos(a) + 0.5);
+        out[n].y = cy + (int)(r_outer * sin(a) + 0.5);
+        n++;
+    }
+    for (int i = seg; i >= 0; i--) {
+        double a = a0 + (a1 - a0) * i / seg;
+        out[n].x = cx + (int)(r_inner * cos(a) + 0.5);
+        out[n].y = cy + (int)(r_inner * sin(a) + 0.5);
+        n++;
+    }
+    return n;
+}
+
 void fastchart_draw_frame(fastchart_target_t *t, fastchart_obj *chart,
                           const fastchart_rect *plot,
                           const fastchart_palette *pal)

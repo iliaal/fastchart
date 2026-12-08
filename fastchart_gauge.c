@@ -35,6 +35,31 @@ static double gauge_value_to_deg(double v, double mn, double mx)
     return 180.0 - frac * 180.0;
 }
 
+/* Filled gauge band from start_deg to end_deg (CW, 180 = left). Over an
+ * opaque canvas a full wedge is drawn and the caller carves the hole out
+ * with a bg disc; when the canvas shows through, that disc would hide it,
+ * so the band is drawn as a ring sector instead. */
+static void gauge_band(fastchart_target_t *t, int cx, int cy, int radius,
+                       int hole_r, bool reveal, double start_deg,
+                       double end_deg, int color)
+{
+    if (!reveal) {
+        fastchart_target_arc(t, cx, cy, radius, radius,
+                             start_deg, end_deg, color, 1, 0);
+        return;
+    }
+    /* One-degree steps: the gauge's 180-degree inner edge spans much of
+     * the canvas, and coarser chords facet visibly against the border. */
+    fastchart_point_t pts[2 * (180 + 1)];
+    int n = fastchart_ring_polygon(cx, cy, hole_r, radius,
+                                   start_deg * M_PI / 180.0,
+                                   end_deg * M_PI / 180.0, M_PI / 180.0,
+                                   pts, (int)(sizeof(pts) / sizeof(pts[0])));
+    if (n >= 4) {
+        fastchart_target_polygon(t, pts, n, color, 1, 0);
+    }
+}
+
 int fastchart_gauge_render_to_target(fastchart_gauge_obj *self, fastchart_target_t *t)
 {
     fastchart_palette pal;
@@ -114,6 +139,9 @@ int fastchart_gauge_render_to_target(fastchart_gauge_obj *self, fastchart_target
         cy = plot_y1;
     }
 
+    bool reveal = fastchart_reveals_canvas((fastchart_obj *)self);
+    int hole_r = (int)(diameter * 0.55) / 2;
+
     double mn = self->gauge_min;
     double mx = self->gauge_max;
     double v = self->gauge_value;
@@ -125,11 +153,11 @@ int fastchart_gauge_render_to_target(fastchart_gauge_obj *self, fastchart_target
 
     int is_solid = self->gauge_style == FASTCHART_GAUGE_STYLE_SOLID;
 
+    gauge_band(t, cx, cy, radius, hole_r, reveal, 180, 360, pal.grid);
     if (is_solid) {
         /* Solid style: a progress arc filled from min to the value in
          * the color of the zone the value falls in (or the default
          * color), over a grid-colored background ring. No needle. */
-        fastchart_target_arc(t, cx, cy, radius, radius, 180, 360, pal.grid, 1, 0);
         double frac = (mx > mn) ? (v - mn) / (mx - mn) : 0.0;
         if (!(frac >= 0.0)) frac = 0.0;
         if (frac > 1.0) frac = 1.0;
@@ -148,11 +176,10 @@ int fastchart_gauge_render_to_target(fastchart_gauge_obj *self, fastchart_target
         int start = 180;
         int end = 180 + (int)(frac * 180);
         if (end > start) {
-            fastchart_target_arc(t, cx, cy, radius, radius,
-                                 (double)start, (double)end, fill_color, 1, 0);
+            gauge_band(t, cx, cy, radius, hole_r, reveal,
+                       (double)start, (double)end, fill_color);
         }
     } else if (self->zones && self->n_zones > 0) {
-        fastchart_target_arc(t, cx, cy, radius, radius, 180, 360, pal.grid, 1, 0);
         for (int i = 0; i < self->n_zones; i++) {
             const fastchart_gauge_zone *zn = &self->zones[i];
             int color = default_color;
@@ -173,22 +200,22 @@ int fastchart_gauge_render_to_target(fastchart_gauge_obj *self, fastchart_target
             int end   = (int)(180 + frac_b * 180);
             if (start > end) { int tmp = start; start = end; end = tmp; }
             if (end <= start) continue;
-            fastchart_target_arc(t, cx, cy, radius, radius,
-                                 (double)start, (double)end, color, 1, 0);
+            gauge_band(t, cx, cy, radius, hole_r, reveal,
+                       (double)start, (double)end, color);
         }
     } else {
-        fastchart_target_arc(t, cx, cy, radius, radius, 180, 360, pal.grid, 1, 0);
         double aV = gauge_value_to_deg(v, mn, mx);
         int start = 180;
         int end = 180 + (int)(180 - aV);
         if (end > start) {
-            fastchart_target_arc(t, cx, cy, radius, radius,
-                                 (double)start, (double)end, default_color, 1, 0);
+            gauge_band(t, cx, cy, radius, hole_r, reveal,
+                       (double)start, (double)end, default_color);
         }
     }
 
-    int hole = (int)(diameter * 0.55);
-    fastchart_target_ellipse(t, cx, cy, hole / 2, hole / 2, pal.bg, 1, 0);
+    if (!reveal) {
+        fastchart_target_ellipse(t, cx, cy, hole_r, hole_r, pal.bg, 1, 0);
+    }
 
     fastchart_target_arc(t, cx, cy, radius, radius, 180, 360, pal.border, 0, 1);
 

@@ -142,6 +142,19 @@ int fastchart_y_to_pixel(double y,
 void fastchart_paint_canvas_bg(fastchart_target_t *t, fastchart_obj *chart,
                                const fastchart_palette *pal);
 
+/* True when fastchart_paint_canvas_bg leaves the canvas showing through
+ * (transparent, background image, or caller-composited plot rect), so an
+ * opaque pal.bg fill would hide it rather than match it. */
+bool fastchart_reveals_canvas(const fastchart_obj *chart);
+
+/* Ring-sector polygon between r_inner and r_outer over [a0, a1] radians
+ * (screen convention, +y down), each edge sampled in steps of at most
+ * max_step radians. Writes at most max_pts points into out and returns
+ * the count. */
+int fastchart_ring_polygon(int cx, int cy, double r_inner, double r_outer,
+                           double a0, double a1, double max_step,
+                           fastchart_point_t *out, int max_pts);
+
 /* Draw the chart background, plot area, and border. */
 void fastchart_draw_frame(fastchart_target_t *t, fastchart_obj *chart,
                           const fastchart_rect *plot,

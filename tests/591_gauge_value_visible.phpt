@@ -33,7 +33,8 @@ foreach ($cases as $name => [$w, $h, $base, $label, $title]) {
                 $svg === $gallerySvg[$style] ? 'yes' : 'FAIL', "\n";
         }
         preg_match('/<text[^>]* y="([^"]+)"[^>]* font-size="([^"]+)"[^>]*>72%<\/text>/', $svg, $value);
-        preg_match('/<circle[^>]* cy="([^"]+)"/', $svg, $hub);
+        // The outer border arc starts on the hub's horizontal line.
+        preg_match('/<path d="M[^,]+,([^ ]+) A[^"]*" fill="none"/', $svg, $hub);
         $ok = count($value) === 3 && count($hub) === 2;
         if ($ok) {
             $y = (float)$value[1];
