@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Heatmap cells with missing values no longer cover transparent or image
+  backgrounds, or fill a caller-owned plot rectangle. Cell borders and
+  colors for numeric values are unchanged.
 - `renderToFile()` on Chart and Symbol rejects a quality outside 0..100 for
   `.svg` and `.pdf` paths with the same `ValueError` the raster formats throw,
   instead of silently writing the file.
