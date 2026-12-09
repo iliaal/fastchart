@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `renderToFile()` on Chart and Symbol rejects a quality outside 0..100 for
   `.svg` and `.pdf` paths with the same `ValueError` the raster formats throw,
   instead of silently writing the file.
+- `ValueError` messages from per-type `setRange()`, `setValueFormat()`,
+  `setColorRamp()`, `setGrid()`, `setSliceLabelFormat()` and `setShowCellValues()`
+  name the real class, such as `FastChart\GaugeChart`, not `FastChart_GaugeChart`.
 
 ### Performance
 
