@@ -5,7 +5,7 @@ fastchart
 --FILE--
 <?php
 /* A recursive oracle follows the input tree, independent of the renderer's
- * flattened node representation. Check every polygon's angular endpoints. */
+ * flattened node representation. Check the samples on both arcs in order. */
 function value(array $node): float {
     return $node['value'] ?? array_sum(array_map('value', $node['children'] ?? []));
 }
@@ -45,15 +45,21 @@ foreach ([$tree, ['children' => array_reverse($tree['children'])]] as $root) {
     $inner = intdiv(180, $maxDepth + 2);
     $ring = (180 - $inner) / $maxDepth;
     foreach ($expected as $depth => $angles) {
-        $radius = $inner + $ring * $depth;
+        $outerRadius = $inner + $ring * $depth;
+        $innerRadius = $inner + $ring * ($depth - 1);
         foreach ($angles as [$a, $b]) {
             $points = explode(' ', $matches[1][$index++]);
             $segments = max(1, (int)ceil(($b - $a) / (M_PI / 30)));
-            foreach ([0 => $a, $segments => $b] as $at => $angle) {
-                [$x, $y] = array_map('intval', explode(',', $points[$at]));
-                /* Allow a one-pixel libm boundary difference across platforms. */
-                $ok = $ok && abs($x - (200 + (int)($radius * cos($angle) + 0.5))) <= 1
-                    && abs($y - (200 + (int)($radius * sin($angle) + 0.5))) <= 1;
+            $ok = $ok && count($points) === 2 * ($segments + 1);
+            for ($sample = 0; $sample <= $segments; $sample++) {
+                $angle = $a + ($b - $a) * $sample / $segments;
+                foreach ([$sample => $outerRadius, 2 * $segments + 1 - $sample => $innerRadius]
+                        as $at => $radius) {
+                    [$x, $y] = array_map('intval', explode(',', $points[$at]));
+                    /* Allow a one-pixel libm boundary difference across platforms. */
+                    $ok = $ok && abs($x - (200 + (int)($radius * cos($angle) + 0.5))) <= 1
+                        && abs($y - (200 + (int)($radius * sin($angle) + 0.5))) <= 1;
+                }
             }
         }
     }

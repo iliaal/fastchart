@@ -1208,18 +1208,16 @@ int fastchart_ring_polygon(
     if (needed > max_pts) {
         seg = max_pts / 2 - 1;
     }
-    int n = 0;
+    /* Both radii sample the same angles. Keep the outer arc forward and
+     * write the inner arc in reverse to preserve the polygon's winding. */
+    int n = 2 * (seg + 1);
     for (int i = 0; i <= seg; i++) {
         double a = a0 + (a1 - a0) * i / seg;
-        out[n].x = cx + (int)(r_outer * cos(a) + 0.5);
-        out[n].y = cy + (int)(r_outer * sin(a) + 0.5);
-        n++;
-    }
-    for (int i = seg; i >= 0; i--) {
-        double a = a0 + (a1 - a0) * i / seg;
-        out[n].x = cx + (int)(r_inner * cos(a) + 0.5);
-        out[n].y = cy + (int)(r_inner * sin(a) + 0.5);
-        n++;
+        double x = cos(a), y = sin(a);
+        out[i].x = cx + (int)(r_outer * x + 0.5);
+        out[i].y = cy + (int)(r_outer * y + 0.5);
+        out[n - 1 - i].x = cx + (int)(r_inner * x + 0.5);
+        out[n - 1 - i].y = cy + (int)(r_inner * y + 0.5);
     }
     return n;
 }

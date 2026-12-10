@@ -26,6 +26,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Color lookup during rendering stays fast when many colors share one
   channel, such as scatter plots colored by separate red and green scales.
+- Sunburst and gauges that reveal the canvas reuse trigonometry for both
+  sides of each ring segment. Rendering an inventory sunburst took 88.42
+  instead of 103.15 µs and a transparent zoned gauge took 34.69 instead of
+  42.34 µs per SVG on AMD EPYC 9V74 Linux x86-64 (PHP 8.4.28). SVG and PNG
+  output were byte-identical; opaque gauges still use the existing wedge path.
 
 ### CI
 
