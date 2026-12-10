@@ -803,7 +803,11 @@ static bool fastchart_entry_keep_positive_value(HashTable *eht)
 
 char *fastchart_format_double_label(const char *fmt, double value)
 {
-    int need = snprintf(NULL, 0, fmt, value);
+    char stack_buf[32];
+    int need = snprintf(stack_buf, sizeof(stack_buf), fmt, value);
+    if (need >= 0 && (size_t)need < sizeof(stack_buf)) {
+        return estrndup(stack_buf, (size_t)need);
+    }
     if (need < 0) need = 0;
     char *buf = emalloc((size_t)need + 1);
     snprintf(buf, (size_t)need + 1, fmt, value);

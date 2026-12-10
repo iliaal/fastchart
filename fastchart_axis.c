@@ -1960,9 +1960,12 @@ char *fastchart_format_budget_label(fastchart_target_t *t,
     const fastchart_label_budget *b = channel == FC_LABEL_CHANNEL_TICK
         ? &t->tick_labels : &t->element_labels;
     if (b->exhausted) return NULL;
-    int need = snprintf(NULL, 0, fmt, value);
+    char stack_buf[32];
+    int need = snprintf(stack_buf, sizeof(stack_buf), fmt, value);
+    bool fits = need >= 0 && (size_t)need < sizeof(stack_buf);
     if (need < 0) need = 0;
     if (!fastchart_charge_label(t, chart, channel, (size_t)need)) return NULL;
+    if (fits) return estrndup(stack_buf, (size_t)need);
     char *buf = emalloc((size_t)need + 1);
     snprintf(buf, (size_t)need + 1, fmt, value);
     return buf;
