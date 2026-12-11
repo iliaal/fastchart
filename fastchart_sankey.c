@@ -86,6 +86,39 @@ static int fastchart_sankey_compute_layers(
     return 0;
 }
 
+/* Minimum bar heights can consume more space than the flow ratios imply.
+ * Find the largest shared scale that fits all columns, without changing
+ * ribbon proportions. The caller already checked that the minima fit. */
+static double fastchart_sankey_fit_height(
+    const sankey_node_layout *L, int node_count,
+    double *heights, const int *counts, int n_layers,
+    double col_max, double limit, int avail_h, int gap)
+{
+    double low = 0.0;
+    double high = limit;
+    for (int step = 0; step < 24; step++) {
+        double scale = (low + high) * 0.5;
+        memset(heights, 0, n_layers * sizeof(*heights));
+        for (int i = 0; i < node_count; i++) {
+            double size = L[i].in_total > L[i].out_total
+                ? L[i].in_total : L[i].out_total;
+            double h = (size / col_max) * scale;
+            heights[L[i].layer] += h < 2 ? 2 : h;
+        }
+
+        bool fits = true;
+        for (int c = 0; c < n_layers; c++) {
+            if (heights[c] + (counts[c] - 1) * gap > avail_h) {
+                fits = false;
+                break;
+            }
+        }
+        if (fits) low = scale;
+        else high = scale;
+    }
+    return low;
+}
+
 /* Cubic Bezier path between two attachment points, expressed as a
  * pair of curves (top edge + bottom edge of the ribbon) flattened
  * to a polygon. Returns vertex count. */
@@ -242,7 +275,7 @@ int fastchart_sankey_render_to_target(fastchart_sankey_obj *self, fastchart_targ
     double px_per_unit = px_avail / col_max;
     bool ratio_scale = !isfinite(px_per_unit) || px_per_unit == 0.0;
 
-    /* Position nodes column by column, top-aligned. */
+    /* Compute horizontal spacing for the node columns. */
     int node_w = 14;
     if (plot_x1 - plot_x0 < node_w) {
         efree(L);
@@ -252,29 +285,40 @@ int fastchart_sankey_render_to_target(fastchart_sankey_obj *self, fastchart_targ
     }
     double col_x_step = (double)(plot_x1 - plot_x0 - node_w)
         / (n_layers > 1 ? n_layers - 1 : 1);
-    /* The column totals are no longer needed. Reuse their storage for
-     * the next position in each layer, retaining input order within it. */
-    for (int c = 0; c < n_layers; c++) col_totals[c] = plot_y0;
-    for (int i = 0; i < self->node_count; i++) {
-        int layer = L[i].layer;
-        double y = col_totals[layer];
-        double sz = L[i].in_total > L[i].out_total
-            ? L[i].in_total : L[i].out_total;
-        double h = ratio_scale
-            ? (sz / col_max) * px_avail
-            : sz * px_per_unit;
-        if (!isfinite(h)) {
-            efree(L); efree(col_totals); efree(col_counts);
-            zend_throw_error(NULL,
-                "FastChart\\SankeyChart::draw() flow total overflow");
-            return -1;
+    /* Visit nodes in input order and track the next top in each column.
+     * Retry only if a minimum-height node pushed a column out of bounds. */
+    for (int pass = 0; pass < 2; pass++) {
+        bool overflow = false;
+        for (int c = 0; c < n_layers; c++) col_totals[c] = plot_y0;
+        for (int i = 0; i < self->node_count; i++) {
+            int layer = L[i].layer;
+            double y = col_totals[layer];
+            double sz = L[i].in_total > L[i].out_total
+                ? L[i].in_total : L[i].out_total;
+            double h = ratio_scale
+                ? (sz / col_max) * px_avail
+                : sz * px_per_unit;
+            if (!isfinite(h)) {
+                efree(L); efree(col_totals); efree(col_counts);
+                zend_throw_error(NULL,
+                    "FastChart\\SankeyChart::draw() flow total overflow");
+                return -1;
+            }
+            if (h < 2) h = 2;
+            L[i].y0 = y;
+            L[i].height = h;
+            L[i].in_cursor = y;
+            L[i].out_cursor = y;
+            col_totals[layer] = y + (h + node_gap);
+            /* Ignore rounding of a column that exactly fits in pixels. */
+            if (y + h > plot_y1 + 1e-9) overflow = true;
         }
-        if (h < 2) h = 2;
-        L[i].y0 = y;
-        L[i].height = h;
-        L[i].in_cursor = y;
-        L[i].out_cursor = y;
-        col_totals[layer] = y + (h + node_gap);
+        if (!overflow || pass != 0) break;
+
+        px_avail = fastchart_sankey_fit_height(
+            L, self->node_count, col_totals, col_counts, n_layers,
+            col_max, px_avail, avail_h, node_gap);
+        ratio_scale = true;
     }
 
     /* Ribbons (drawn first, behind node rects). Color tinted from

@@ -21,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `ValueError` messages from per-type `setRange()`, `setValueFormat()`,
   `setColorRamp()`, `setGrid()`, `setSliceLabelFormat()` and `setShowCellValues()`
   name the real class, such as `FastChart\GaugeChart`, not `FastChart_GaugeChart`.
+- Sankey diagrams keep minimum-height node bars inside the plot when
+  their two-pixel minimum would otherwise push a column past its bottom.
+  Affected diagrams scale every ribbon proportionally.
 
 ### Performance
 
