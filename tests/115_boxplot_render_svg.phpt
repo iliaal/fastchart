@@ -46,6 +46,41 @@ echo "circle>=2: ", ($circ_n >= 2 ? "yes" : "no ($circ_n)"), "\n";
 var_dump(strpos($svg, "BoxPlot SVG") !== false);
 var_dump(strpos($svg, 'viewBox="0 0 480 320"') !== false);
 
+// A dense plot in an SVG dashboard panel has little room at each edge.
+$dense = (new FastChart\BoxPlot(120, 120))
+    ->setPlotRect(32, 20, 38, 95)
+    ->setBoxes(array_fill(0, 6, [10, 25, 35, 45, 60]))
+    ->setEdgeColor(0x123456)
+    ->setAxisColor(0x234567)
+    ->setXAxisVisible(false)
+    ->setYAxisVisible(false)
+    ->setBorderSides(FastChart\Chart::BORDER_NONE);
+$denseXml = simplexml_load_string($dense->renderSvg());
+$fillRanges = $bodyRanges = $medianRanges = $capRanges = [];
+foreach ($denseXml->g->children() as $shape) {
+    if ($shape->getName() === 'rect') {
+        $span = (int)$shape['x'] . '-' . ((int)$shape['x'] + (int)$shape['width'] - 1);
+        if ((string)$shape['stroke'] === '#123456') {
+            $bodyRanges[] = $span;
+        } elseif (str_starts_with((string)$shape['fill'], 'rgba(')) {
+            $fillRanges[] = $span;
+        }
+    }
+    if ($shape->getName() !== 'line' || (int)$shape['y1'] !== (int)$shape['y2']) {
+        continue;
+    }
+    $span = (int)$shape['x1'] . '-' . (int)$shape['x2'];
+    if ((string)$shape['stroke'] === '#123456') {
+        $medianRanges[] = $span;
+    } elseif ((string)$shape['stroke'] === '#234567') {
+        $capRanges[] = $span;
+    }
+}
+echo 'fills: ', implode(' ', $fillRanges), "\n";
+echo 'bodies: ', implode(' ', $bodyRanges), "\n";
+echo 'medians: ', implode(' ', $medianRanges), "\n";
+echo 'caps: ', implode(' ', $capRanges), "\n";
+
 echo "OK\n";
 --EXPECT--
 bool(true)
@@ -59,4 +94,8 @@ line>=12: yes
 circle>=2: yes
 bool(true)
 bool(true)
+fills: 32-34 32-35 32-36 33-37 34-38 35-38
+bodies: 32-34 32-35 32-36 33-37 34-38 35-38
+medians: 32-34 32-35 32-36 33-37 34-38 35-38
+caps: 32-33 32-33 33-34 33-34 33-35 33-35 34-36 34-36 35-37 35-37 36-37 36-37
 OK
