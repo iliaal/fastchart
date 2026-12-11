@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Heatmap cells with missing values no longer cover transparent or image
   backgrounds, or fill a caller-owned plot rectangle. Cell borders and
   colors for numeric values are unchanged.
+- Keep BoxPlot boxes, median lines and whisker caps within the horizontal
+  plot bounds when the minimum box width is wider than the space at an edge.
 - The SunburstChart center and the GaugeChart hole no longer cover
   transparent or image backgrounds, or fill a caller-owned plot rectangle.
   Output on a solid background is unchanged.
