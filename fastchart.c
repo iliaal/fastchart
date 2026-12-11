@@ -3462,7 +3462,7 @@ ZEND_METHOD(FastChart_Chart, addVerticalLine)
     RETURN_ZVAL(ZEND_THIS, 1, 0);
 }
 
-#define FASTCHART_MARKER_SETTERS(class_) \
+#define FASTCHART_MARKER_SETTERS(class_, php_name_) \
     ZEND_METHOD(class_, setMarkerStyle) \
     { \
         FASTCHART_GUARD_NOT_RENDERING(); \
@@ -3471,7 +3471,7 @@ ZEND_METHOD(FastChart_Chart, addVerticalLine)
             Z_PARAM_LONG(style) \
         ZEND_PARSE_PARAMETERS_END(); \
         if (style < FASTCHART_MARKER_NONE || style > FASTCHART_MARKER_PLUS) { \
-            zend_value_error("setMarkerStyle() expects a MARKER_* class constant"); \
+            zend_value_error(php_name_ "::setMarkerStyle() expects a MARKER_* class constant"); \
             RETURN_THROWS(); \
         } \
         fastchart_obj *self = Z_FASTCHART_OBJ_P(ZEND_THIS); \
@@ -3486,7 +3486,7 @@ ZEND_METHOD(FastChart_Chart, addVerticalLine)
             Z_PARAM_LONG(size) \
         ZEND_PARSE_PARAMETERS_END(); \
         if (size < 1 || size > 32) { \
-            zend_value_error("setMarkerSize() expects a value in [1, 32]"); \
+            zend_value_error(php_name_ "::setMarkerSize() expects a value in [1, 32]"); \
             RETURN_THROWS(); \
         } \
         fastchart_obj *self = Z_FASTCHART_OBJ_P(ZEND_THIS); \
@@ -3494,8 +3494,8 @@ ZEND_METHOD(FastChart_Chart, addVerticalLine)
         RETURN_ZVAL(ZEND_THIS, 1, 0); \
     }
 
-FASTCHART_MARKER_SETTERS(FastChart_LineChart)
-FASTCHART_MARKER_SETTERS(FastChart_ScatterChart)
+FASTCHART_MARKER_SETTERS(FastChart_LineChart, "FastChart\\LineChart")
+FASTCHART_MARKER_SETTERS(FastChart_ScatterChart, "FastChart\\ScatterChart")
 
 #define FASTCHART_COLOR_OVERRIDE_SETTER(name_, field_) \
     ZEND_METHOD(FastChart_Chart, name_) \
@@ -12375,7 +12375,8 @@ ZEND_METHOD(FastChart_NetworkChart, setIterations)
 
 /* Parse one side: ['label' => string?, 'color' => int?, 'data' => [num,...]].
  * Frees any existing contents of `side` first. */
-static void fastchart_pyramid_parse_side(zval *arr, fastchart_pyramid_side *side)
+static void fastchart_pyramid_parse_side(zval *arr, fastchart_pyramid_side *side,
+                                         const char *where)
 {
     HashTable *ht = Z_ARRVAL_P(arr);
 
@@ -12387,8 +12388,7 @@ static void fastchart_pyramid_parse_side(zval *arr, fastchart_pyramid_side *side
     int n = 0;
     if (dht) {
         n = fastchart_array_count_or_throw(
-            dht, FASTCHART_MAX_PYRAMID_ROWS,
-            "FastChart\\PopulationPyramid::setSeries()", "values");
+            dht, FASTCHART_MAX_PYRAMID_ROWS, where, "values");
         if (n < 0) return;
     }
 
@@ -12471,7 +12471,8 @@ ZEND_METHOD(FastChart_PopulationPyramid, setLeftSeries)
     ZEND_PARSE_PARAMETERS_END();
 
     fastchart_pyramid_obj *self = Z_FASTCHART_PYRAMID_OBJ_P(ZEND_THIS);
-    fastchart_pyramid_parse_side(side, &self->left);
+    fastchart_pyramid_parse_side(side, &self->left,
+                                 "FastChart\\PopulationPyramid::setLeftSeries()");
     if (EG(exception)) RETURN_THROWS();
     RETURN_ZVAL(ZEND_THIS, 1, 0);
 }
@@ -12485,7 +12486,8 @@ ZEND_METHOD(FastChart_PopulationPyramid, setRightSeries)
     ZEND_PARSE_PARAMETERS_END();
 
     fastchart_pyramid_obj *self = Z_FASTCHART_PYRAMID_OBJ_P(ZEND_THIS);
-    fastchart_pyramid_parse_side(side, &self->right);
+    fastchart_pyramid_parse_side(side, &self->right,
+                                 "FastChart\\PopulationPyramid::setRightSeries()");
     if (EG(exception)) RETURN_THROWS();
     RETURN_ZVAL(ZEND_THIS, 1, 0);
 }
