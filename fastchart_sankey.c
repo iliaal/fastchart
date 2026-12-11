@@ -98,8 +98,9 @@ static int fastchart_sankey_ribbon_polygon(
     if (2 * (seg + 1) > max_pts) seg = max_pts / 2 - 1;
     double cx0 = x0 + (x1 - x0) * 0.5;
     double cx1 = x0 + (x1 - x0) * 0.5;
-    int n = 0;
-    /* Top edge (left → right). */
+    /* Both edges share the same x samples. Keep the top edge forward
+     * and the bottom edge reversed so the winding is unchanged. */
+    int n = 2 * (seg + 1);
     for (int i = 0; i <= seg; i++) {
         double tt = (double)i / seg;
         double mt = 1.0 - tt;
@@ -107,29 +108,19 @@ static int fastchart_sankey_ribbon_polygon(
             + 3*mt*mt*tt*cx0
             + 3*mt*tt*tt*cx1
             + tt*tt*tt*x1;
-        double by = mt*mt*mt*y0_top
+        double top = mt*mt*mt*y0_top
             + 3*mt*mt*tt*y0_top
             + 3*mt*tt*tt*y1_top
             + tt*tt*tt*y1_top;
-        out[n].x = (int)(bx + 0.5);
-        out[n].y = (int)(by + 0.5);
-        n++;
-    }
-    /* Bottom edge (right → left). */
-    for (int i = seg; i >= 0; i--) {
-        double tt = (double)i / seg;
-        double mt = 1.0 - tt;
-        double bx = mt*mt*mt*x0
-            + 3*mt*mt*tt*cx0
-            + 3*mt*tt*tt*cx1
-            + tt*tt*tt*x1;
-        double by = mt*mt*mt*y0_bot
+        double bot = mt*mt*mt*y0_bot
             + 3*mt*mt*tt*y0_bot
             + 3*mt*tt*tt*y1_bot
             + tt*tt*tt*y1_bot;
-        out[n].x = (int)(bx + 0.5);
-        out[n].y = (int)(by + 0.5);
-        n++;
+        int x = (int)(bx + 0.5);
+        out[i].x = x;
+        out[i].y = (int)(top + 0.5);
+        out[n - 1 - i].x = x;
+        out[n - 1 - i].y = (int)(bot + 0.5);
     }
     return n;
 }
@@ -261,28 +252,29 @@ int fastchart_sankey_render_to_target(fastchart_sankey_obj *self, fastchart_targ
     }
     double col_x_step = (double)(plot_x1 - plot_x0 - node_w)
         / (n_layers > 1 ? n_layers - 1 : 1);
-    for (int c = 0; c < n_layers; c++) {
-        double y = plot_y0;
-        for (int i = 0; i < self->node_count; i++) {
-            if (L[i].layer != c) continue;
-            double sz = L[i].in_total > L[i].out_total
-                ? L[i].in_total : L[i].out_total;
-            double h = ratio_scale
-                ? (sz / col_max) * px_avail
-                : sz * px_per_unit;
-            if (!isfinite(h)) {
-                efree(L); efree(col_totals); efree(col_counts);
-                zend_throw_error(NULL,
-                    "FastChart\\SankeyChart::draw() flow total overflow");
-                return -1;
-            }
-            if (h < 2) h = 2;
-            L[i].y0 = y;
-            L[i].height = h;
-            L[i].in_cursor = y;
-            L[i].out_cursor = y;
-            y += h + node_gap;
+    /* The column totals are no longer needed. Reuse their storage for
+     * the next position in each layer, retaining input order within it. */
+    for (int c = 0; c < n_layers; c++) col_totals[c] = plot_y0;
+    for (int i = 0; i < self->node_count; i++) {
+        int layer = L[i].layer;
+        double y = col_totals[layer];
+        double sz = L[i].in_total > L[i].out_total
+            ? L[i].in_total : L[i].out_total;
+        double h = ratio_scale
+            ? (sz / col_max) * px_avail
+            : sz * px_per_unit;
+        if (!isfinite(h)) {
+            efree(L); efree(col_totals); efree(col_counts);
+            zend_throw_error(NULL,
+                "FastChart\\SankeyChart::draw() flow total overflow");
+            return -1;
         }
+        if (h < 2) h = 2;
+        L[i].y0 = y;
+        L[i].height = h;
+        L[i].in_cursor = y;
+        L[i].out_cursor = y;
+        col_totals[layer] = y + (h + node_gap);
     }
 
     /* Ribbons (drawn first, behind node rects). Color tinted from

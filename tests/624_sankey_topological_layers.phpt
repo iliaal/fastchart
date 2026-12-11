@@ -87,6 +87,32 @@ echo "maximum-length chain in both link orders: ok\n";
 checkGraph(2, array_fill(0, 1024, [0, 1]));
 checkGraph(256, [[254, 255]]);
 echo "maximum parallel links and source queue: ok\n";
+
+$nodes = array_fill(0, 6, ['color' => 0x123456]);
+$links = [];
+foreach ([[1, 0, 3], [3, 4, 7], [0, 2, 3], [4, 5, 7], [1, 4, 2]] as [$from, $to, $value]) {
+    $links[] = ['from' => $from, 'to' => $to, 'value' => $value];
+}
+$svg = (new SankeyChart(1200, 1240))->setNodes($nodes)->setLinks($links)->renderSvg();
+preg_match_all('/<rect x="(\d+)" y="(\d+)" width="14" height="(\d+)" fill="#123456"\/>/', $svg, $rects);
+$expected = [[593, 140, 1046, 140, 593, 1046], [28, 28, 28, 531, 333, 333], [297, 495, 297, 693, 891, 693]];
+foreach ($expected as $i => $coords) {
+    if (array_map('intval', $rects[$i + 1]) !== $coords) {
+        throw new RuntimeException('wrong position or height for interleaved columns');
+    }
+}
+preg_match_all('/<polygon points="([^"]+)"/', $svg, $ribbons);
+$pts = explode(' ', $ribbons[1][4]);
+if (count($pts) !== 50 || [$pts[0], $pts[24], $pts[25], $pts[49]] !==
+    ['154,325', '593,1026', '593,1224', '154,523']) {
+    throw new RuntimeException('wrong crossing ribbon endpoints or winding');
+}
+for ($i = 0; $i < 25; $i++) {
+    if (explode(',', $pts[$i])[0] !== explode(',', $pts[49 - $i])[0]) {
+        throw new RuntimeException('ribbon edges diverge horizontally');
+    }
+}
+echo "interleaved columns and crossing ribbon: ok\n";
 ?>
 --EXPECT--
 all 63 nonempty three-node graphs: ok
@@ -94,3 +120,4 @@ unequal paths, parallel edges and isolated nodes: ok
 disconnected and reachable cycles: ok
 maximum-length chain in both link orders: ok
 maximum parallel links and source queue: ok
+interleaved columns and crossing ribbon: ok
