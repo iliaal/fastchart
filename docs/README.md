@@ -833,7 +833,10 @@ totals are rejected even when their parent has an explicit value.
 
 `FastChart\SankeyChart` lays out multi-layer flow with bezier
 ribbons. Node columns come from a topological pass; ribbon widths
-are proportional to flow value. Links reference nodes by 0-based
+are proportional to flow value. Node bars have a two-pixel minimum.
+If that minimum would push a column past the plot bottom, the diagram
+reduces the shared flow scale, keeping ribbon widths proportional.
+Links reference nodes by 0-based
 index into `setNodes()`. A node can have several sources, and any
 number of intermediate layers is allowed. In the 4-layer e-commerce
 flow below, Mobile and Tablet both feed the Samsung node; every
