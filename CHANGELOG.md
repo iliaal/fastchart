@@ -24,6 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Performance
 
+- Format numeric labels of up to 31 bytes once instead of twice when
+  rendering. On Linux x86-64, a 616-label heatmap SVG went from 0.477 ms
+  to 0.420 ms per render with identical output.
 - Color lookup during rendering stays fast when many colors share one
   channel, such as scatter plots colored by separate red and green scales.
 
