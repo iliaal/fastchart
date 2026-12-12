@@ -11893,6 +11893,7 @@ ZEND_METHOD(FastChart_CalendarHeatmap, setData)
 
     fastchart_calendar_day *parsed = ecalloc(n, sizeof(*parsed));
     int kept = 0;
+    bool ordered = true;
     zend_string *key;
     zval *val;
     ZEND_HASH_FOREACH_STR_KEY_VAL(ht, key, val) {
@@ -11902,13 +11903,16 @@ ZEND_METHOD(FastChart_CalendarHeatmap, setData)
         if (fastchart_parse_iso_date(ZSTR_VAL(key), ZSTR_LEN(key), &day) != 0) continue;
         double dv;
         if (fastchart_zval_to_double(val, &dv) != 0 || !isfinite(dv)) continue;
+        if (kept > 0 && day < parsed[kept - 1].day) ordered = false;
         parsed[kept].day = day;
         parsed[kept].value = dv;
         kept++;
     } ZEND_HASH_FOREACH_END();
 
     if (kept == 0) { efree(parsed); RETURN_ZVAL(ZEND_THIS, 1, 0); }
-    qsort(parsed, kept, sizeof(*parsed), fastchart_calendar_day_cmp);
+    if (!ordered) {
+        qsort(parsed, kept, sizeof(*parsed), fastchart_calendar_day_cmp);
+    }
     self->days = parsed;
     self->day_count = kept;
     RETURN_ZVAL(ZEND_THIS, 1, 0);
