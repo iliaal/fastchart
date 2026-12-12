@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Code128 picks the shortest encoding. Some payloads with control characters
+  used extra codes, which narrowed the bars or made the payload too wide for
+  its canvas. Payloads already at their shortest keep the same bars.
 - Heatmap cells with missing values no longer cover transparent or image
   backgrounds, or fill a caller-owned plot rectangle. Cell borders and
   colors for numeric values are unchanged.

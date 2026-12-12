@@ -20,8 +20,9 @@
   The encoder picks the start subset by leading content (digit run
   → C, control char → A, otherwise B) and switches mid-stream when
   the input shape changes (digit run of 4+ → C; lowercase run from
-  A → B; isolated char → SHIFT). Mod-103 weighted checksum is
-  appended automatically.
+  A → B; isolated char → SHIFT). When a shortest-path pass over
+  (position, subset) finds fewer codes, its encoding replaces the
+  heuristic's. Mod-103 weighted checksum is appended automatically.
 
   Bar pattern table sourced from JsBarcode's CODE128 constants
   (lindell/JsBarcode), cross-checked against ISO/IEC 15417 by
@@ -177,12 +178,103 @@ static const uint8_t code128_stop_pattern[7] = {2,3,3,1,1,1,2};
  * encoder buffer below sizes accordingly. */
 #define C128_MAX_INPUT 80
 #define C128_MAX_CODES 256   /* 80 chars + start + checksum + stop with worst-case shifts */
+/* code128_shorten() writes at most 1 + 2 * C128_MAX_INPUT codes. */
+typedef char c128_shortest_fits[1 + 2 * C128_MAX_INPUT <= C128_MAX_CODES ? 1 : -1];
 
 static int count_consecutive_digits(const char *data, size_t len, size_t i)
 {
     int n = 0;
     while (i + (size_t)n < len && data[i + n] >= '0' && data[i + n] <= '9') n++;
     return n;
+}
+
+/* Subsets as indexes into the cost table below. */
+enum { C128_SA = 0, C128_SB = 1, C128_SC = 2 };
+
+static inline int c128_pair_at(const char *data, size_t len, size_t i)
+{
+    return i + 1 < len && data[i] >= '0' && data[i] <= '9' &&
+           data[i + 1] >= '0' && data[i + 1] <= '9';
+}
+
+/* Value of ASCII c in subset A (0..95) or B (32..127). */
+static inline uint8_t c128_value(unsigned char c, int s)
+{
+    return (uint8_t)(s == C128_SA && c < 32 ? c + 64 : c - 32);
+}
+
+/* The subset heuristic in code128_encode() can spend more codes than
+ * needed, for example when control characters follow a digit run. When
+ * a shorter encoding exists, replace codes[0..n) with the shortest one;
+ * otherwise keep the heuristic's codes. cost[i][s] is the fewest codes
+ * that encode data[i..] with subset s active. Returns the code count. */
+static int code128_shorten(const char *data, size_t len, uint8_t *codes, int n)
+{
+    uint16_t cost[C128_MAX_INPUT + 1][3];
+
+    cost[len][C128_SA] = cost[len][C128_SB] = cost[len][C128_SC] = 0;
+    for (size_t i = len; i-- > 0; ) {
+        unsigned char c = (unsigned char)data[i];
+        /* A holds 0..95 and B 32..127; the other one costs a SHIFT. */
+        cost[i][C128_SA] = (uint16_t)((c < 96 ? 1 : 2) + cost[i + 1][C128_SA]);
+        cost[i][C128_SB] = (uint16_t)((c >= 32 ? 1 : 2) + cost[i + 1][C128_SB]);
+        cost[i][C128_SC] = c128_pair_at(data, len, i)
+                           ? (uint16_t)(1 + cost[i + 2][C128_SC]) : UINT16_MAX / 2;
+        /* A switch costs one code and stays at i. Two switches in a
+         * row never beat one, so a single switch to the cheapest wins. */
+        uint16_t m = cost[i][C128_SA];
+        if (cost[i][C128_SB] < m) m = cost[i][C128_SB];
+        if (cost[i][C128_SC] < m) m = cost[i][C128_SC];
+        for (int s = 0; s < 3; s++) {
+            if (m + 1 < cost[i][s]) {
+                cost[i][s] = (uint16_t)(m + 1);
+            }
+        }
+    }
+
+    int s = C128_SA;
+    if (cost[0][C128_SB] < cost[0][s]) s = C128_SB;
+    if (cost[0][C128_SC] < cost[0][s]) s = C128_SC;
+
+    /* Follow the table into a scratch buffer: 1 + cost[0][s] codes, at
+     * most 1 + 2 * C128_MAX_INPUT. Keep the heuristic's codes unless the
+     * path is shorter, so equal-length payloads encode as before. */
+    uint8_t best[C128_MAX_CODES];
+    int out = 0;
+    size_t i = 0;
+    best[out++] = (uint8_t)(C128_START_A + s);
+    while (i < len) {
+        unsigned char c = (unsigned char)data[i];
+        int here = cost[i][s];
+        if (s == C128_SC) {
+            if (c128_pair_at(data, len, i) && 1 + cost[i + 2][C128_SC] == here) {
+                best[out++] = (uint8_t)((c - '0') * 10 + (data[i + 1] - '0'));
+                i += 2;
+                continue;
+            }
+        } else {
+            int fits = s == C128_SA ? c < 96 : c >= 32;
+            if ((fits ? 1 : 2) + cost[i + 1][s] == here) {
+                if (!fits) {
+                    best[out++] = C128_SHIFT;
+                }
+                best[out++] = c128_value(c, fits ? s : C128_SA + C128_SB - s);
+                i++;
+                continue;
+            }
+        }
+        /* Otherwise a switch keeps the optimum; take the first one. */
+        int t = 0;
+        while (t < 3 && (t == s || 1 + cost[i][t] != here)) t++;
+        ZEND_ASSERT(t < 3);
+        best[out++] = (uint8_t)(C128_CODE_A - t);
+        s = t;
+    }
+    if (out >= n) {
+        return n;
+    }
+    memcpy(codes, best, (size_t)out);
+    return out;
 }
 
 /* Encode `data` into the codes buffer, returning the number of codes
@@ -373,7 +465,7 @@ static int code128_encode(const char *data, size_t len,
         }
     }
 
-    return (int)out;
+    return code128_shorten(data, len, codes, (int)out);
 #undef EMIT
 }
 
