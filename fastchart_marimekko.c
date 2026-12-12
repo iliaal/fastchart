@@ -97,7 +97,11 @@ int fastchart_marimekko_render_to_target(fastchart_marimekko_obj *self, fastchar
         cx_acc += col_w;
         int x1 = plot_x0 + (int)(cx_acc + 0.5);
         int cw = x1 - x0;
-        if (cw < 1) cw = 1;
+        if (cw < 1) {
+            /* A subpixel column at the right edge still gets one pixel inside. */
+            if (x0 == plot_x1) x0--;
+            cw = 1;
+        }
         int gap = cw > 8 ? 1 : 0;
         x0 += gap; cw -= 2 * gap;
         if (cw < 1) cw = 1;
@@ -111,7 +115,11 @@ int fastchart_marimekko_render_to_target(fastchart_marimekko_obj *self, fastchar
             sy_acc += seg_h;
             int y1 = plot_y0 + (int)(sy_acc + 0.5);
             int sh = y1 - y0;
-            if (sh < 1) sh = 1;
+            if (sh < 1) {
+                /* Keep a rounded-away bottom segment inside the plot as well. */
+                if (y0 == plot_y1) y0--;
+                sh = 1;
+            }
             int color = seg->color_rgb >= 0
                 ? fastchart_target_color_rgb(t, seg->color_rgb)
                 : pal.series[s % FASTCHART_PALETTE_SERIES_N];

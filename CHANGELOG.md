@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The SunburstChart center and the GaugeChart hole no longer cover
   transparent or image backgrounds, or fill a caller-owned plot rectangle.
   Output on a solid background is unchanged.
+- MarimekkoChart keeps the one-pixel minimum for positive columns and
+  segments inside the plot when a column or segment rounds to its far edge.
 - `renderToFile()` on Chart and Symbol rejects a quality outside 0..100 for
   `.svg` and `.pdf` paths with the same `ValueError` the raster formats throw,
   instead of silently writing the file.
