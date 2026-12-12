@@ -297,7 +297,7 @@ void fastchart_target_line(fastchart_target_t *t,
                             int color, int thickness, int dash);
 
 void fastchart_target_rect(fastchart_target_t *t,
-                            int x, int y, int w, int h,
+                            double x, double y, double w, double h,
                             int color, int fill, int thickness);
 
 void fastchart_target_polygon(fastchart_target_t *t,

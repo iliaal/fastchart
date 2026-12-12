@@ -139,8 +139,19 @@ int fastchart_boxplot_render_to_target(fastchart_boxplot_obj *self, fastchart_ta
 
         fastchart_target_rect(t, x0, y_q3, x1 - x0 + 1, y_q1 - y_q3 + 1,
                               alpha, 1, 0);
-        fastchart_target_rect(t, x0, y_q3, x1 - x0 + 1, y_q1 - y_q3 + 1,
-                              edge_handle, 0, 1);
+        /* The one-pixel outline is centered on the rect edges. Move the
+         * touching sides in half a pixel so SVG, PDF and PNG all contain
+         * the stroke. PNG's SVG rasterizer does not apply clip paths. */
+        double stroke_left = x0 + (x0 == plot.x0 ? 0.5 : 0.0);
+        double stroke_right = x1 + 1.0 - (x1 == plot.x1 ? 0.5 : 0.0);
+        if (stroke_right > stroke_left) {
+            fastchart_target_rect(t, stroke_left, y_q3, stroke_right - stroke_left,
+                                  y_q1 - y_q3 + 1, edge_handle, 0, 1);
+        } else {
+            /* A one-pixel column has room for the outline color only. */
+            fastchart_target_rect(t, x0, y_q3, 1, y_q1 - y_q3 + 1,
+                                  edge_handle, 1, 0);
+        }
 
         fastchart_target_line(t, x0, y_med, x1, y_med,
                               edge_handle, 2, FASTCHART_DASH_SOLID);
