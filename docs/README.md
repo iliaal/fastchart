@@ -893,7 +893,8 @@ other brand has one source.
 `FastChart\MarimekkoChart` is a stacked column where each column's
 width is proportional to its category total, and segment heights
 within each column are proportional to component values. Reads as
-percent-of-category and percent-of-total in one shape.
+percent-of-category and percent-of-total in one shape. Positive columns and
+segments keep a one-pixel minimum within the plot after rounding.
 
 ```php
 (new FastChart\MarimekkoChart(700, 480))
