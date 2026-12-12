@@ -33,6 +33,26 @@ $svg2 = (new FastChart\CalendarHeatmap(400, 120))
     ->renderSvg();
 echo "bad_dates_dropped: ", (strlen($svg2) > 100 ? "yes" : "no"), "\n";
 
+// The date order check must follow retained rows, including a late inversion.
+$sorted = [
+    '2025-12-28' => 3,
+    '2026-01-04' => 20,
+    '2026-02-01' => 8,
+    '2026-03-01' => 12,
+];
+$chart = (new FastChart\CalendarHeatmap(600, 150))->setData($sorted);
+$reference = $chart->renderSvg();
+$input = [
+    '2025-12-28' => 3,
+    '2026-02-01' => 8,
+    '2026-02-30' => 999,
+    '2026-01-04' => 20,
+    '2026-03-01' => 12,
+];
+echo "late inversion: ", ($chart->setData($input)->renderSvg() === $reference ? 'matches' : 'differs'), "\n";
+echo "descending: ", ($chart->setData(array_reverse($sorted, true))->renderSvg() === $reference ? 'matches' : 'differs'), "\n";
+echo "ordered again: ", ($chart->setData($sorted)->renderSvg() === $reference ? 'matches' : 'differs'), "\n";
+
 echo "ok\n";
 ?>
 --EXPECT--
@@ -40,4 +60,7 @@ rects_ge_30: yes
 has_text: yes
 well_formed_xml: yes
 bad_dates_dropped: yes
+late inversion: matches
+descending: matches
+ordered again: matches
 ok

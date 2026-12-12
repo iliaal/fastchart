@@ -33,6 +33,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   between both edges of each ribbon. A 256-stage flow rendered to SVG in
   0.253 ms instead of 0.296 ms on AMD EPYC 9V74 Linux x86-64 (PHP 8.4.28),
   with identical SVG output.
+- `CalendarHeatmap::setData()` skips sorting when retained dates are already
+  chronological. Loading 1,766 daily observations and rendering SVG took
+  184.97 → 144.62 µs on AMD EPYC 9V74 Linux x86-64 (PHP 8.4.28), with
+  identical SVG. Unordered input is still sorted.
 
 ### CI
 
