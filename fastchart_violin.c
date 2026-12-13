@@ -69,21 +69,14 @@ int fastchart_violin_render_to_target(fastchart_violin_obj *self, fastchart_targ
         }
     }
 
-    /* Global value range across every group so violins align vertically. */
-    double vmin = INFINITY, vmax = -INFINITY;
-    int any = 0;
+    /* setGroups() keeps only finite values in nonempty groups. */
+    double vmin = self->groups[0].values[0], vmax = vmin;
     for (int g = 0; g < self->group_count; g++) {
         for (int i = 0; i < self->groups[g].n; i++) {
             double v = self->groups[g].values[i];
-            if (!isfinite(v)) continue;
             if (v < vmin) vmin = v;
             if (v > vmax) vmax = v;
-            any = 1;
         }
-    }
-    if (!any) {
-        zend_throw_error(NULL, "FastChart\\ViolinPlot::draw() has no finite values");
-        return -1;
     }
     if (vmax - vmin < 1e-9) { vmax += 0.5; vmin -= 0.5; }
 
@@ -114,44 +107,43 @@ int fastchart_violin_render_to_target(fastchart_violin_obj *self, fastchart_targ
             ? fastchart_target_color_rgb(t, grp->color_rgb)
             : pal.series[g % FASTCHART_PALETTE_SERIES_N];
 
-        if (grp->n < 1) continue;
-
         /* Center before accumulation so a large common offset does not
          * erase the spread that determines the kernel bandwidth. */
         double origin = grp->values[0];
         fastchart_sum sum = {0};
-        int n = 0;
-        for (int i = 0; i < grp->n; i++) {
-            if (isfinite(grp->values[i])) {
-                fastchart_sum_add(&sum, grp->values[i] - origin);
-                n++;
-            }
+        int n = grp->n;
+        for (int i = 0; i < n; i++) {
+            fastchart_sum_add(&sum, grp->values[i] - origin);
         }
-        if (n < 1) continue;
         double mean = fastchart_sum_value(&sum) / n;
         fastchart_sum var = {0};
-        for (int i = 0; i < grp->n; i++) {
-            if (isfinite(grp->values[i])) {
-                double d = (grp->values[i] - origin) - mean;
-                fastchart_sum_add(&var, d * d);
-            }
+        for (int i = 0; i < n; i++) {
+            double d = (grp->values[i] - origin) - mean;
+            fastchart_sum_add(&var, d * d);
         }
         double sd = n > 1 ? sqrt(fastchart_sum_value(&var) / (n - 1)) : 0.0;
         double h = sd > 0.0 ? 1.06 * sd * pow((double)n, -0.2) : 0.0;
         if (h < (vmax - vmin) * 0.01) h = (vmax - vmin) * 0.02;  /* floor */
         int sample_stride = n > 1024 ? (n + 1023) / 1024 : 1;
 
-        double *sorted = emalloc(sizeof(double) * grp->n);
-        int sn = 0;
-        for (int i = 0; i < grp->n; i++) {
-            if (isfinite(grp->values[i])) sorted[sn++] = grp->values[i];
+        /* Ordered groups need no scratch copy for the median or sampling. */
+        const double *sorted = grp->values;
+        double *scratch = NULL;
+        for (int i = 1; i < n; i++) {
+            if (grp->values[i] < grp->values[i - 1]) {
+                scratch = emalloc(sizeof(double) * n);
+                memcpy(scratch, grp->values, sizeof(double) * n);
+                qsort(scratch, n, sizeof(double), violin_dcmp);
+                sorted = scratch;
+                break;
+            }
         }
-        qsort(sorted, sn, sizeof(double), violin_dcmp);
         /* Striding the original order can alias periodic data and erase
          * an entire mode. Reuse the median's sorted copy for subsampling;
          * retain the original accumulation order when using every value. */
         const double *samples = sample_stride > 1 ? sorted : grp->values;
-        int sample_count = sample_stride > 1 ? sn : grp->n;
+        int sampled = (n + sample_stride - 1) / sample_stride;
+        double density_scale = sampled * h * 2.5066282746310002; /* sqrt(2pi) */
 
         /* Density over the global value grid. Cache each grid point's
          * pixel y so the two polygon passes below don't recompute it. */
@@ -162,15 +154,11 @@ int fastchart_violin_render_to_target(fastchart_violin_obj *self, fastchart_targ
             double x = vmin + (vmax - vmin) * ((double)j / (VIOLIN_GRID - 1));
             yv[j] = plot_y1 - (x - vmin) / (vmax - vmin) * plot_h;
             double s = 0.0;
-            int sampled = 0;
-            for (int i = 0; i < sample_count; i += sample_stride) {
-                if (!isfinite(samples[i])) continue;
+            for (int i = 0; i < n; i += sample_stride) {
                 double u = (x - samples[i]) / h;
                 s += exp(-0.5 * u * u);
-                sampled++;
             }
-            if (sampled == 0) sampled = 1;
-            dens[j] = s / (sampled * h * 2.5066282746310002);  /* sqrt(2pi) */
+            dens[j] = s / density_scale;
             if (dens[j] > dmax) dmax = dens[j];
         }
         if (dmax <= 0.0) dmax = 1.0;
@@ -191,15 +179,13 @@ int fastchart_violin_render_to_target(fastchart_violin_obj *self, fastchart_targ
         fastchart_target_polygon(t, poly, np, color, 1, 0);
         fastchart_target_polygon(t, poly, np, pal.border, 0, 1);
 
-        if (sn > 0) {
-            double med = sn % 2 ? sorted[sn / 2]
-                                : (sorted[sn / 2 - 1] + sorted[sn / 2]) / 2.0;
-            double my = plot_y1 - (med - vmin) / (vmax - vmin) * plot_h;
-            fastchart_target_line(t, (int)(cx - half_max * 0.5), (int)my,
-                                  (int)(cx + half_max * 0.5), (int)my,
-                                  pal.text, 2, FASTCHART_DASH_SOLID);
-        }
-        efree(sorted);
+        double med = n % 2 ? sorted[n / 2]
+                           : (sorted[n / 2 - 1] + sorted[n / 2]) / 2.0;
+        double my = plot_y1 - (med - vmin) / (vmax - vmin) * plot_h;
+        fastchart_target_line(t, (int)(cx - half_max * 0.5), (int)my,
+                              (int)(cx + half_max * 0.5), (int)my,
+                              pal.text, 2, FASTCHART_DASH_SOLID);
+        if (scratch) efree(scratch);
 
         if (self->x_axis_visible && font && grp->label && g % self->x_label_stride == 0) {
             fastchart_text_draw(t, font, size, label_color,
