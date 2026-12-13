@@ -45,6 +45,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   chronological. Loading 1,766 daily observations and rendering SVG took
   184.97 → 144.62 µs on AMD EPYC 9V74 Linux x86-64 (PHP 8.4.28), with
   identical SVG. Unordered input is still sorted.
+- Treemap finds stable descending insertion positions by binary search when
+  a cell cannot append to the sorted prefix. Loading 256 ascending inventory
+  weights with ties and rendering SVG took 44.29 instead of 58.45 µs on AMD
+  EPYC 9V74 Linux x86-64 (PHP 8.4.28). SVG is unchanged.
 
 ### CI
 

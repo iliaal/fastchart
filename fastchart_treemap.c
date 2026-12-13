@@ -214,20 +214,26 @@ int fastchart_treemap_render_to_target(fastchart_treemap_obj *self, fastchart_ta
         return -1;
     }
 
-    /* Sort indices by descending value. Insertion sort is fine for
-     * the bounded n (<=256). Items with non-positive value are
-     * dropped at setItems, so values here are guaranteed > 0. */
+    /* Stable descending order: insert after existing items of equal weight.
+     * Binary search limits comparisons; move the run of indices together. */
     int order[FASTCHART_MAX_TREEMAP_ITEMS];
-    for (int i = 0; i < n; i++) order[i] = i;
+    order[0] = 0;
+    double tail_value = self->items[0].value;
     for (int i = 1; i < n; i++) {
-        int key = order[i];
-        double kv = self->items[key].value;
-        int j = i - 1;
-        while (j >= 0 && self->items[order[j]].value < kv) {
-            order[j + 1] = order[j];
-            j--;
+        double kv = self->items[i].value;
+        if (tail_value >= kv) {
+            order[i] = i;
+            tail_value = kv;
+            continue;
         }
-        order[j + 1] = key;
+        int lo = 0, hi = i - 1;
+        while (lo < hi) {
+            int mid = lo + (hi - lo) / 2;
+            if (self->items[order[mid]].value < kv) hi = mid;
+            else lo = mid + 1;
+        }
+        memmove(order + lo + 1, order + lo, (size_t)(i - lo) * sizeof(*order));
+        order[lo] = i;
     }
 
     double total_value = 0;
