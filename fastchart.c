@@ -12378,7 +12378,8 @@ ZEND_METHOD(FastChart_NetworkChart, setIterations)
 #define FASTCHART_MAX_PYRAMID_ROWS 256
 
 /* Parse one side: ['label' => string?, 'color' => int?, 'data' => [num,...]].
- * Frees any existing contents of `side` first. */
+ * Checks the data array against the row cap first, then frees any existing
+ * contents of `side` and parses the new ones. */
 static void fastchart_pyramid_parse_side(zval *arr, fastchart_pyramid_side *side,
                                          const char *where)
 {
