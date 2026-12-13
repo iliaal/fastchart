@@ -306,7 +306,7 @@ void fastchart_target_line(fastchart_target_t *t,
 }
 
 void fastchart_target_rect(fastchart_target_t *t,
-                            int x, int y, int w, int h,
+                            double x, double y, double w, double h,
                             int color, int fill, int thickness)
 {
     if (fastchart_oom_pending()) return;

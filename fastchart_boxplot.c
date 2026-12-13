@@ -110,6 +110,11 @@ int fastchart_boxplot_render_to_target(fastchart_boxplot_obj *self, fastchart_ta
         int cx = fastchart_x_categorical_center(&plot, i, n);
         int x0 = cx - box_w / 2;
         int x1 = cx + box_w / 2;
+        /* The minimum width can put an edge box outside a narrow plot. */
+        if (x0 < plot.x0) x0 = plot.x0;
+        if (x1 > plot.x1) x1 = plot.x1;
+        int cap_x0 = cx - (cx - x0) / 2;
+        int cap_x1 = cx + (x1 - cx) / 2;
 
         int y_min = fastchart_y_to_pixel(boxes[i].min,    &range, &plot);
         int y_q1  = fastchart_y_to_pixel(boxes[i].q1,     &range, &plot);
@@ -127,15 +132,26 @@ int fastchart_boxplot_render_to_target(fastchart_boxplot_obj *self, fastchart_ta
 
         fastchart_target_line(t, cx, y_min, cx, y_q1, pal.axis, 1, FASTCHART_DASH_SOLID);
         fastchart_target_line(t, cx, y_q3, cx, y_max, pal.axis, 1, FASTCHART_DASH_SOLID);
-        fastchart_target_line(t, cx - box_w / 4, y_min, cx + box_w / 4, y_min,
+        fastchart_target_line(t, cap_x0, y_min, cap_x1, y_min,
                               pal.axis, 1, FASTCHART_DASH_SOLID);
-        fastchart_target_line(t, cx - box_w / 4, y_max, cx + box_w / 4, y_max,
+        fastchart_target_line(t, cap_x0, y_max, cap_x1, y_max,
                               pal.axis, 1, FASTCHART_DASH_SOLID);
 
         fastchart_target_rect(t, x0, y_q3, x1 - x0 + 1, y_q1 - y_q3 + 1,
                               alpha, 1, 0);
-        fastchart_target_rect(t, x0, y_q3, x1 - x0 + 1, y_q1 - y_q3 + 1,
-                              edge_handle, 0, 1);
+        /* The one-pixel outline is centered on the rect edges. Move the
+         * touching sides in half a pixel so SVG, PDF and PNG all contain
+         * the stroke. PNG's SVG rasterizer does not apply clip paths. */
+        double stroke_left = x0 + (x0 == plot.x0 ? 0.5 : 0.0);
+        double stroke_right = x1 + 1.0 - (x1 == plot.x1 ? 0.5 : 0.0);
+        if (stroke_right > stroke_left) {
+            fastchart_target_rect(t, stroke_left, y_q3, stroke_right - stroke_left,
+                                  y_q1 - y_q3 + 1, edge_handle, 0, 1);
+        } else {
+            /* A one-pixel column has room for the outline color only. */
+            fastchart_target_rect(t, x0, y_q3, 1, y_q1 - y_q3 + 1,
+                                  edge_handle, 1, 0);
+        }
 
         fastchart_target_line(t, x0, y_med, x1, y_med,
                               edge_handle, 2, FASTCHART_DASH_SOLID);
