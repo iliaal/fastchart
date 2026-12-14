@@ -179,6 +179,9 @@ int fastchart_contour_render_to_target(fastchart_contour_obj *self, fastchart_ta
                 if (v01 >= L) idx |= 2;
                 if (v11 >= L) idx |= 4;
                 if (v10 >= L) idx |= 8;
+                /* All corners on one side: no crossing, so skip the
+                 * four edge interpolations below. */
+                if (idx == 0 || idx == 15) continue;
 
                 /* Crossing parameters along each cell edge:
                  *   top (j -> j+1) at row i
