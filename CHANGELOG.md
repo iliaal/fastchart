@@ -59,6 +59,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a cell cannot append to the sorted prefix. Loading 256 ascending inventory
   weights with ties and rendering SVG took 44.29 instead of 58.45 µs on AMD
   EPYC 9V74 Linux x86-64 (PHP 8.4.28). SVG is unchanged.
+- ContourChart interpolates isoline crossings only in cells a level crosses.
+  A 100x100 grid with the 5 default levels rendered to SVG in 0.750 ms, not
+  1.514 ms (median of 1,000), on Intel Xeon @ 2.10GHz x86-64; same SVG.
 
 ### CI
 
