@@ -62,6 +62,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - ContourChart interpolates isoline crossings only in cells a level crosses.
   A 100x100 grid with the 5 default levels rendered to SVG in 0.750 ms, not
   1.514 ms (median of 1,000), on Intel Xeon @ 2.10GHz x86-64; same SVG.
+- WordCloud skips the placement search for a word at least as wide and as
+  tall as one that already failed. `renderSvg()` of 64 tags at 800x600 took
+  8.4 ms, not 13.0 ms (median of 200), Intel Xeon @ 2.10GHz x86-64; same SVG.
 
 ### CI
 

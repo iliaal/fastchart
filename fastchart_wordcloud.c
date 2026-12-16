@@ -133,6 +133,13 @@ int fastchart_wordcloud_render_to_target(fastchart_wordcloud_obj *self, fastchar
     int node_cap = 256, node_n = 0;
     int *node_box  = emalloc((size_t)node_cap * sizeof(int));
     int *node_next = emalloc((size_t)node_cap * sizeof(int));
+    /* Boxes of words whose whole spiral walk failed. Every spiral step
+     * puts all words' boxes on the same centre, and placed boxes and
+     * blocked steps only accumulate, so a word whose box is at least as
+     * wide and as tall as a failed one fails at every step too. */
+    double *fail_w = emalloc((size_t)n * sizeof(double));
+    double *fail_h = emalloc((size_t)n * sizeof(double));
+    int fail_n = 0;
 
     for (int oi = 0; oi < n; oi++) {
         int wi = order[oi];
@@ -159,6 +166,14 @@ int fastchart_wordcloud_render_to_target(fastchart_wordcloud_obj *self, fastchar
         if (box_w > plot_x1 - plot_x0 || box_h > plot_y1 - plot_y0) continue;
         double hw = box_w / 2.0, hh = box_h / 2.0;
 
+        int dominated = 0;
+        for (int f = 0; f < fail_n; f++) {
+            if (box_w >= fail_w[f] && box_h >= fail_h[f]) {
+                dominated = 1;
+                break;
+            }
+        }
+
         double bx = cx, by = cy;
         int ok = 0;
         /* A step is in bounds only if |dx| <= ax and |dy| <= ay, so only
@@ -171,7 +186,9 @@ int fastchart_wordcloud_render_to_target(fastchart_wordcloud_obj *self, fastchar
         double ax = (plot_x1 - plot_x0) / 2.0 - hw;
         double ay = (plot_y1 - plot_y0) / 2.0 - hh;
         double reach = (sqrt(ax * ax + ay * ay) + 2.0) / 1.5;
-        long s_far = (long)(reach * reach) + 1;
+        /* A word ruled out by a failed box takes the s_far exit at its
+         * first step, charging the budget exactly what its walk would. */
+        long s_far = dominated ? 0 : (long)(reach * reach) + 1;
         for (long s = 0; s < WC_SPIRAL_MAX_STEPS && !ok && spiral_budget > 0;
              s++, spiral_budget--) {
 			if (s >= s_far) {
@@ -240,6 +257,12 @@ int fastchart_wordcloud_render_to_target(fastchart_wordcloud_obj *self, fastchar
         }
         if (!ok) {
             if (spiral_budget <= 0) break;
+            /* Budget left means the walk ran to its end. */
+            if (!dominated) {
+                fail_w[fail_n] = box_w;
+                fail_h[fail_n] = box_h;
+                fail_n++;
+            }
             continue;
         }
 
@@ -309,6 +332,8 @@ int fastchart_wordcloud_render_to_target(fastchart_wordcloud_obj *self, fastchar
     efree(cell_head);
     efree(node_box);
     efree(node_next);
+    efree(fail_w);
+    efree(fail_h);
 	if (spiral) efree(spiral);
 	if (blocked) efree(blocked);
     fastchart_draw_text_annotations(t, (fastchart_obj *)self, &pal);
