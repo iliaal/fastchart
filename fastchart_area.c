@@ -370,7 +370,6 @@ int fastchart_area_render_to_target(fastchart_area_obj *self, fastchart_target_t
         int alpha_byte = fastchart_gd_alpha_to_byte(alpha);
         int alpha_handle = fastchart_target_color(t, r, g, b, alpha_byte);
         if (n_pts >= 3) {
-            fastchart_obj *base = (fastchart_obj *)self;
             if (base->gradient_from >= 0 && base->gradient_to >= 0) {
                 /* A composed alpha of 0 is fully transparent: paint
                  * nothing so SVG and PDF agree (a zero high byte from
@@ -444,7 +443,6 @@ int fastchart_area_render_to_target(fastchart_area_obj *self, fastchart_target_t
                     int fn = 0;
                     for (int i = 0; i < dnt; i++) fp[fn++] = dt[i];
                     for (int i = dnb - 1; i >= 0; i--) fp[fn++] = db[i];
-                    fastchart_obj *base = (fastchart_obj *)self;
                     if (base->gradient_from >= 0 && base->gradient_to >= 0) {
                         fastchart_target_gradient_polygon(t, fp, fn,
                             (uint32_t)base->gradient_from,
@@ -492,7 +490,6 @@ int fastchart_area_render_to_target(fastchart_area_obj *self, fastchart_target_t
                 n_pts++;
             }
             if (n_pts >= 3) {
-                fastchart_obj *base = (fastchart_obj *)self;
                 if (base->gradient_from >= 0 && base->gradient_to >= 0) {
                     fastchart_target_gradient_polygon(t, poly, n_pts,
                         (uint32_t)base->gradient_from,
@@ -562,7 +559,6 @@ int fastchart_area_render_to_target(fastchart_area_obj *self, fastchart_target_t
                     for (int i = 0; i < dn; i++) fp[fn++] = dens[i];
                     fp[fn].x = dens[dn - 1].x; fp[fn].y = zero_y; fn++;
                     fp[fn].x = dens[0].x;      fp[fn].y = zero_y; fn++;
-                    fastchart_obj *base = (fastchart_obj *)self;
                     if (base->gradient_from >= 0 && base->gradient_to >= 0) {
                         /* Same fully-transparent skip as the band and
                          * straight paths: a composed alpha of 0 paints
@@ -623,7 +619,6 @@ int fastchart_area_render_to_target(fastchart_area_obj *self, fastchart_target_t
                         n_pts++;
                     }
                     if (n_pts >= 3) {
-                        fastchart_obj *base = (fastchart_obj *)self;
                         if (base->gradient_from >= 0 &&
                             base->gradient_to >= 0) {
                             /* Compose setAreaAlpha (0..127 gd convention,
