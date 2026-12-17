@@ -26,9 +26,6 @@
 #include "fastchart_text.h"
 #include "fastchart_numeric.h"
 
-#define MAX_POINTS 8192
-#define FASTCHART_MAX_SCATTER_SERIES 8
-
 static inline void fastchart_scatter_y_parts(
     double y, double scale, double *scaled, double *residual)
 {
