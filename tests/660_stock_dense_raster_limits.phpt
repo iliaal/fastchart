@@ -82,7 +82,18 @@ $elemChart->addAroon(14);
 echo 'elem_png: ', (str_starts_with($elemChart->renderPng(), "\x89PNG\r\n\x1a\n") ? 'ok' : 'bad'), "\n";
 
 // 3. Untrusted external SVG via Chart::svgTo*() must still enforce both caps.
-$overElemSvg = '<svg width="10" height="10">' . str_repeat('<g/>', 65537) . '</svg>';
+$rootSvg = '<svg width="10" height="10">';
+$capRect = '<rect x="0" y="0" width="1" height="1" fill="#000"/>';
+// Exact cap boundaries on the untrusted path: cap accepted, cap + 1 rejected.
+// Elements count the root <svg>; depth counts the root <svg> as level 1.
+$boundarySvgs = [
+    'elem_cap' => $rootSvg . str_repeat('<g/>', 65535) . '</svg>',
+    'elem_cap_plus_1' => $rootSvg . str_repeat('<g/>', 65536) . '</svg>',
+    'attr_cap' => $rootSvg . str_repeat($capRect, 52428) . '<rect x="0" y="0"/></svg>',
+    'attr_cap_plus_1' => $rootSvg . str_repeat($capRect, 52428) . '<rect x="0" y="0"/><g id="over"/></svg>',
+    'depth_cap' => $rootSvg . str_repeat('<g>', 255) . str_repeat('</g>', 255) . '</svg>',
+    'depth_cap_plus_1' => $rootSvg . str_repeat('<g>', 256) . str_repeat('</g>', 256) . '</svg>',
+];
 $overIdAttrSvg = '<svg width="10" height="10">'
     . str_repeat('<rect x="0" y="0" width="1" height="1" fill="#000"/>', 52428)
     . '<rect x="0" y="0"/>'
@@ -92,9 +103,8 @@ $overIdAttrSvg = '<svg width="10" height="10">'
 foreach (['svgToPng', 'svgToJpeg', 'svgToWebp'] as $method) {
     foreach ([
         'attr' => $attrSvg,
-        'elem' => $overElemSvg,
         'id_attr' => $overIdAttrSvg,
-    ] as $label => $svg) {
+    ] + $boundarySvgs as $label => $svg) {
         try {
             FastChart\Chart::$method($svg);
             echo "$method $label: ACCEPTED\n";
@@ -114,11 +124,26 @@ attr_file_jpg: ok
 attr_file_webp: ok
 elem_png: ok
 svgToPng attr: rejected
-svgToPng elem: rejected
 svgToPng id_attr: rejected
+svgToPng elem_cap: ACCEPTED
+svgToPng elem_cap_plus_1: rejected
+svgToPng attr_cap: ACCEPTED
+svgToPng attr_cap_plus_1: rejected
+svgToPng depth_cap: ACCEPTED
+svgToPng depth_cap_plus_1: rejected
 svgToJpeg attr: rejected
-svgToJpeg elem: rejected
 svgToJpeg id_attr: rejected
+svgToJpeg elem_cap: ACCEPTED
+svgToJpeg elem_cap_plus_1: rejected
+svgToJpeg attr_cap: ACCEPTED
+svgToJpeg attr_cap_plus_1: rejected
+svgToJpeg depth_cap: ACCEPTED
+svgToJpeg depth_cap_plus_1: rejected
 svgToWebp attr: rejected
-svgToWebp elem: rejected
 svgToWebp id_attr: rejected
+svgToWebp elem_cap: ACCEPTED
+svgToWebp elem_cap_plus_1: rejected
+svgToWebp attr_cap: ACCEPTED
+svgToWebp attr_cap_plus_1: rejected
+svgToWebp depth_cap: ACCEPTED
+svgToWebp depth_cap_plus_1: rejected
