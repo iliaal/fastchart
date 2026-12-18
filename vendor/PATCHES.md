@@ -636,6 +636,26 @@ Pinned tag `v0.0.8`. Changed files: `plutosvg.c`, `plutosvg.h`.
   for an upstream PR.
 - **Marker**: `LOCAL-PATCH (fastchart)`.
 
+### PS-10: `plutosvg_document_load_from_data_unbounded`
+
+- **File:function**: `source/plutosvg.h`, `source/plutosvg.c`:
+  `struct plutosvg_document` (`enforce_limits`), `plutosvg_document_create`,
+  `consume_attribute_slot`, `add_attribute`, `parse_attributes`,
+  `plutosvg_document_load_from_data_internal`,
+  `plutosvg_document_load_from_data`,
+  `plutosvg_document_load_from_data_unbounded`.
+- **What / why**: exposes a trusted-document loader that skips PS-1's
+  `MAX_DOCUMENT_ELEMENTS` (65536) and `MAX_DOCUMENT_ATTRIBUTES` (262144)
+  caps while keeping `MAX_DOCUMENT_DEPTH` (256) enforced. Internally
+  generated charts (for example a 4096-candle `StockChart` with multiple
+  indicator panes) can legitimately exceed both counts under fastchart's own
+  data caps, causing rasterization to fail while `renderSvg()` succeeded.
+  `plutosvg_document_load_from_data()` and `plutosvg_document_load_from_file()`
+  keep all PS-1 caps unchanged for untrusted caller SVG (`Chart::svgTo*()`).
+- **Origin**: this change (Durandal).
+- **Upstream**: fastchart-specific (depends on PS-1); not proposed.
+- **Marker**: `LOCAL-PATCH (fastchart)`.
+
 <!-- Integrator: append further plutosvg entries below this line. -->
 
 ## qrcodegen
