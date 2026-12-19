@@ -143,6 +143,13 @@ int fastchart_violin_render_to_target(fastchart_violin_obj *self, fastchart_targ
          * retain the original accumulation order when using every value. */
         const double *samples = sample_stride > 1 ? sorted : grp->values;
         int sampled = (n + sample_stride - 1) / sample_stride;
+        bool repeated_samples = false;
+        for (int i = sample_stride; i < n; i += sample_stride) {
+            if (samples[i] == samples[i - sample_stride]) {
+                repeated_samples = true;
+                break;
+            }
+        }
         double density_scale = sampled * h * 2.5066282746310002; /* sqrt(2pi) */
 
         /* Density over the global value grid. Cache each grid point's
@@ -154,9 +161,23 @@ int fastchart_violin_render_to_target(fastchart_violin_obj *self, fastchart_targ
             double x = vmin + (vmax - vmin) * ((double)j / (VIOLIN_GRID - 1));
             yv[j] = plot_y1 - (x - vmin) / (vmax - vmin) * plot_h;
             double s = 0.0;
-            for (int i = 0; i < n; i += sample_stride) {
-                double u = (x - samples[i]) / h;
-                s += exp(-0.5 * u * u);
+            if (repeated_samples) {
+                /* Reuse the kernel for consecutive equal sampled values,
+                 * but keep each addition in order to preserve rounding. */
+                for (int i = 0; i < n;) {
+                    double value = samples[i];
+                    double u = (x - value) / h;
+                    double weight = exp(-0.5 * u * u);
+                    do {
+                        s += weight;
+                        i += sample_stride;
+                    } while (i < n && samples[i] == value);
+                }
+            } else {
+                for (int i = 0; i < n; i += sample_stride) {
+                    double u = (x - samples[i]) / h;
+                    s += exp(-0.5 * u * u);
+                }
             }
             dens[j] = s / density_scale;
             if (dens[j] > dmax) dmax = dens[j];

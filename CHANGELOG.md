@@ -46,6 +46,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Performance
 
+- Violin plots evaluate the Gaussian kernel once per run of adjacent equal
+  values in the samples used for density, retaining each contribution.
+  An eight-group SVG of rounded observations (2,400 per group) went from
+  2.121 ms to 0.958 ms per render on AMD EPYC 9V74 Linux x86-64 (PHP
+  8.4.28), with identical SVG.
 - Format numeric labels of up to 31 bytes once instead of twice when
   rendering. On Linux x86-64, a 616-label heatmap SVG went from 0.477 ms
   to 0.420 ms per render with identical output.
