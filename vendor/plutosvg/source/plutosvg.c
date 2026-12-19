@@ -1173,6 +1173,7 @@ struct plutosvg_document {
     element_t* image_cache_head;
     element_t* image_cache_tail;
     bool image_frequencies_ready;
+    bool enforce_limits; /* LOCAL-PATCH (fastchart): PS-1 element/attribute caps */
 };
 
 #define MAX_DOCUMENT_ELEMENTS 65536
@@ -1180,7 +1181,7 @@ struct plutosvg_document {
 #define MAX_DOCUMENT_DEPTH 256
 #define PLUTOSVG_IMAGE_CACHE_LIMIT ((size_t)64u * 1024u * 1024u)
 
-static plutosvg_document_t* plutosvg_document_create(float width, float height, plutovg_destroy_func_t destroy_func, void* closure)
+static plutosvg_document_t* plutosvg_document_create(float width, float height, plutovg_destroy_func_t destroy_func, void* closure, bool enforce_limits)
 {
     plutosvg_document_t* document = malloc(sizeof(plutosvg_document_t));
     document->heap = heap_create();
@@ -1198,6 +1199,7 @@ static plutosvg_document_t* plutosvg_document_create(float width, float height, 
     document->image_cache_head = NULL;
     document->image_cache_tail = NULL;
     document->image_frequencies_ready = false;
+    document->enforce_limits = enforce_limits;
     return document;
 }
 
@@ -1234,11 +1236,19 @@ void plutosvg_document_destroy(plutosvg_document_t* document)
     free(document);
 }
 
-static bool add_attribute(element_t* element, plutosvg_document_t* document, int id, const char* data, size_t length)
+/* LOCAL-PATCH (fastchart): PS-1 attribute cap (skipped for trusted internal SVG). */
+static bool consume_attribute_slot(plutosvg_document_t* document)
 {
-    if(document->attribute_count >= MAX_DOCUMENT_ATTRIBUTES)
+    if(document->enforce_limits && document->attribute_count >= MAX_DOCUMENT_ATTRIBUTES)
         return false;
     document->attribute_count += 1;
+    return true;
+}
+
+static bool add_attribute(element_t* element, plutosvg_document_t* document, int id, const char* data, size_t length)
+{
+    if(!consume_attribute_slot(document))
+        return false;
     /* LOCAL-PATCH (fastchart): keep one record per attribute id. Lookups
      * return the first match on a prepended list, so the last parsed
      * value already won; overwriting in place keeps that, while repeated
@@ -1314,9 +1324,8 @@ static bool parse_attributes(const char** begin, const char* end, element_t* ele
         int length = rtrim(data, it) - data;
         if(id && element) {
             if(id == ATTR_ID) {
-                if(document->attribute_count >= MAX_DOCUMENT_ATTRIBUTES)
+                if(!consume_attribute_slot(document))
                     return false;
-                document->attribute_count += 1;
                 if(document->id_cache == NULL)
                     document->id_cache = hashmap_create();
                 hashmap_put(document->id_cache, document->heap, data, length, element);
@@ -1337,7 +1346,7 @@ static bool parse_attributes(const char** begin, const char* end, element_t* ele
     return true;
 }
 
-plutosvg_document_t* plutosvg_document_load_from_data(const char* data, int length, float width, float height, plutovg_destroy_func_t destroy_func, void* closure)
+static plutosvg_document_t* plutosvg_document_load_from_data_internal(const char* data, int length, float width, float height, plutovg_destroy_func_t destroy_func, void* closure, bool enforce_limits)
 {
     if(length == -1)
         length = strlen(data);
@@ -1356,7 +1365,7 @@ plutosvg_document_t* plutosvg_document_load_from_data(const char* data, int leng
     const char* it = data;
     const char* end = it + length;
 
-    plutosvg_document_t* document = plutosvg_document_create(width, height, destroy_func, closure);
+    plutosvg_document_t* document = plutosvg_document_create(width, height, destroy_func, closure, enforce_limits);
     element_t* current = NULL;
     int ignoring = 0;
     int depth = 0;
@@ -1474,7 +1483,7 @@ plutosvg_document_t* plutosvg_document_load_from_data(const char* data, int leng
             } else {
                 if(document->root_element && current == NULL)
                     goto error;
-                if(document->element_count >= MAX_DOCUMENT_ELEMENTS)
+                if(document->enforce_limits && document->element_count >= MAX_DOCUMENT_ELEMENTS)
                     goto error;
                 document->element_count += 1;
                 element = heap_alloc(document->heap, sizeof(element_t));
@@ -1588,6 +1597,17 @@ plutosvg_document_t* plutosvg_document_load_from_data(const char* data, int leng
 error:
     plutosvg_document_destroy(document);
     return NULL;
+}
+
+plutosvg_document_t* plutosvg_document_load_from_data(const char* data, int length, float width, float height, plutovg_destroy_func_t destroy_func, void* closure)
+{
+    return plutosvg_document_load_from_data_internal(data, length, width, height, destroy_func, closure, true);
+}
+
+/* LOCAL-PATCH (fastchart): trusted-document loader without PS-1 element/attribute caps. */
+plutosvg_document_t* plutosvg_document_load_from_data_unbounded(const char* data, int length, float width, float height, plutovg_destroy_func_t destroy_func, void* closure)
+{
+    return plutosvg_document_load_from_data_internal(data, length, width, height, destroy_func, closure, false);
 }
 
 static bool plutosvg_load_file(const char* filename, char** data, long* length)

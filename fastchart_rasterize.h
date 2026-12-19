@@ -135,8 +135,10 @@ int fastchart_rasterize_svg(const char *svg, size_t svg_len,
  * rasterize. Used by the Chart::svgToPng/Jpeg/Webp() static methods
  * where the caller has no a-priori knowledge of the input dimensions
  * and would otherwise parse twice (once for dims, once for render).
- * Internal chart renders go through fastchart_rasterize_svg(), which
- * applies no content policy: they embed <use> and data-URI images.
+ * Internal chart and symbol renders go through fastchart_rasterize_svg(),
+ * which applies no content policy (they embed <use> and data-URI images)
+ * and skips plutosvg's element/attribute count caps while keeping nesting
+ * depth capped.
  *
  * Return codes:
  *    0: success. pix filled; *out_w / *out_h reflect actual dims.

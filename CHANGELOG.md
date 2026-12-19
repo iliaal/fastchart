@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Rasterizing internally generated charts and symbols via `renderPng()`,
+  `renderJpeg()`, `renderWebp()`, and raster `renderToFile()` no longer
+  fails with `FastChart: plutovg rasterization failed` when a legal chart
+  (such as a dense `StockChart` with 4,096 candles and multiple indicator
+  panes) exceeds plutosvg's untrusted-SVG element (65,536) or attribute
+  (262,144) count caps. External SVG passed to `Chart::svgToPng()`,
+  `Chart::svgToJpeg()`, and `Chart::svgToWebp()` keeps all parser
+  complexity caps unchanged.
 - Code128 picks the shortest encoding. Some payloads with control characters
   used extra codes, which narrowed the bars or made the payload too wide for
   its canvas. Payloads already at their shortest keep the same bars.

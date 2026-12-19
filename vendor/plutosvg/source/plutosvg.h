@@ -104,6 +104,28 @@ PLUTOSVG_API plutosvg_document_t* plutosvg_document_load_from_data(const char* d
     plutovg_destroy_func_t destroy_func, void* closure);
 
 /**
+ * @brief LOCAL-PATCH (fastchart): loads a trusted SVG document without
+ * the PS-1 element and attribute count caps.
+ *
+ * `plutosvg_document_load_from_data()` enforces `MAX_DOCUMENT_ELEMENTS`
+ * (65536) and `MAX_DOCUMENT_ATTRIBUTES` (262144) to bound untrusted
+ * caller SVG. Internally generated charts (such as a 4096-candle
+ * StockChart with multiple indicator panes) can exceed both counts while
+ * staying within fastchart's own data caps. Nesting depth
+ * (`MAX_DOCUMENT_DEPTH`) remains enforced to bound stack usage.
+ *
+ * @param data Pointer to the SVG data buffer.
+ * @param length Length of the data buffer.
+ * @param width Container width used to resolve the intrinsic width, or `-1` if unspecified.
+ * @param height Container height used to resolve the intrinsic height, or `-1` if unspecified.
+ * @param destroy_func Custom function called when the document is destroyed.
+ * @param closure User-defined data passed to the `destroy_func` callback.
+ * @return Pointer to the loaded `plutosvg_document_t` object, or `NULL` if loading fails.
+ */
+PLUTOSVG_API plutosvg_document_t* plutosvg_document_load_from_data_unbounded(const char* data, int length, float width, float height,
+    plutovg_destroy_func_t destroy_func, void* closure);
+
+/**
  * @brief Loads an SVG document from a file.
  *
  * @param filename Path to the SVG file.
@@ -175,7 +197,9 @@ PLUTOSVG_API float plutosvg_document_get_height(const plutosvg_document_t* docum
  * work before rendering.
  *
  * @param document Pointer to the SVG document.
- * @return Number of parsed elements (root included), 0..65536.
+ * @return Number of parsed elements (root included); 0..65536 under
+ * `plutosvg_document_load_from_data()`, unbounded under
+ * `plutosvg_document_load_from_data_unbounded()`.
  */
 PLUTOSVG_API size_t plutosvg_document_element_count(const plutosvg_document_t* document);
 

@@ -40,16 +40,24 @@ static size_t fastchart_image_cache_limit(void)
 	return FC_IMAGE_CACHE_MAX_BYTES;
 }
 
-/* Sole entry point for parsing caller SVG. The image-cache ceiling is
- * applied here so a new parse site cannot leave the document on the
- * vendor default. Returns NULL when the document does not parse or
- * exceeds the parser's complexity limits. */
+/* Sole entry point for parsing SVG. The image-cache ceiling is applied
+ * here so a new parse site cannot leave the document on the vendor
+ * default. Untrusted caller SVG (trusted == 0) enforces plutosvg's
+ * element and attribute count caps; internally generated fastchart SVG
+ * (trusted != 0) bypasses those two caps because legal charts (such as a
+ * 4096-candle StockChart with multiple indicator panes) can exceed both
+ * while staying within fastchart's own data caps. Nesting depth remains
+ * capped in both modes. Returns NULL when the document does not parse or
+ * exceeds the active parser limits. */
 static plutosvg_document_t *fastchart_load_svg(const char *svg,
-                                                size_t svg_len)
+                                                size_t svg_len,
+                                                int trusted)
 {
-	plutosvg_document_t *doc =
-	    plutosvg_document_load_from_data(svg, (int)svg_len, -1, -1,
-	                                     NULL, NULL);
+	plutosvg_document_t *doc = trusted
+	    ? plutosvg_document_load_from_data_unbounded(svg, (int)svg_len,
+	                                                 -1, -1, NULL, NULL)
+	    : plutosvg_document_load_from_data(svg, (int)svg_len, -1, -1,
+	                                       NULL, NULL);
 	if (doc) {
 		plutosvg_document_set_image_cache_limit(doc,
 			fastchart_image_cache_limit());
@@ -433,7 +441,7 @@ int fastchart_rasterize_svg(const char *svg, size_t svg_len,
 	pix->rgba = fc_frame_alloc(target_w, target_h);
 	if (!pix->rgba) return -1;
 
-	plutosvg_document_t *doc = fastchart_load_svg(svg, svg_len);
+	plutosvg_document_t *doc = fastchart_load_svg(svg, svg_len, 1);
 	if (!doc) {
 		efree(pix->rgba);
 		pix->rgba = NULL;
@@ -477,7 +485,7 @@ int fastchart_rasterize_svg_with_dims(const char *svg, size_t svg_len,
 	if (out_h) *out_h = 0;
 	if (svg_len > (size_t)INT_MAX) return -2;
 
-	plutosvg_document_t *doc = fastchart_load_svg(svg, svg_len);
+	plutosvg_document_t *doc = fastchart_load_svg(svg, svg_len, 0);
 	if (!doc) return -1;
 
 	/* Content policy runs on the parsed tree, the exact set of elements
