@@ -154,13 +154,17 @@ int fastchart_waterfall_render_to_target(fastchart_waterfall_obj *self, fastchar
          * forward (cum = val), so the post-TOTAL connector is
          * continuous with the next bar and must not be skipped. */
         if (i + 1 < n) {
-            int y_conn = fastchart_y_to_pixel(
-                self->bars[i].value >= 0 ? bar_hi[i] : bar_lo[i],
-                &range, &plot);
             int next_slot_cx = fastchart_x_categorical_center(&plot, i + 1, n);
             int x_next0 = next_slot_cx - bar_w / 2;
-            fastchart_target_line(t, x1 + 1, y_conn, x_next0 - 1, y_conn,
-                                  pal.grid, 1, FASTCHART_DASH_SOLID);
+            /* Adjacent bars leave no gap. A backwards line would paint
+             * across both bar edges instead of between them. */
+            if (x1 + 1 <= x_next0 - 1) {
+                int y_conn = fastchart_y_to_pixel(
+                    self->bars[i].value >= 0 ? bar_hi[i] : bar_lo[i],
+                    &range, &plot);
+                fastchart_target_line(t, x1 + 1, y_conn, x_next0 - 1, y_conn,
+                                      pal.grid, 1, FASTCHART_DASH_SOLID);
+            }
         }
     }
 

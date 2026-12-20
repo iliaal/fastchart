@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Heatmap cells with missing values no longer cover transparent or image
   backgrounds, or fill a caller-owned plot rectangle. Cell borders and
   colors for numeric values are unchanged.
+- Waterfall connectors no longer cross bar edges when adjacent bars leave no
+  horizontal gap. Connectors across real gaps keep their cumulative height.
 - Keep BoxPlot boxes, their painted outlines, median lines and whisker caps
   within the horizontal plot bounds when a box reaches an edge. Outliers and
   overlays are unchanged.
