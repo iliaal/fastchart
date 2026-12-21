@@ -80,6 +80,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - WordCloud skips the placement search for a word at least as wide and as
   tall as one that already failed. `renderSvg()` of 64 tags at 800x600 took
   8.4 ms, not 13.0 ms (median of 200), Intel Xeon @ 2.10GHz x86-64; same SVG.
+- `renderSvg()` formats glyph outline numbers in the default `SVG_TEXT_PATHS`
+  mode with fewer calls per number. A 100-bar ParetoChart took 0.624 ms, not
+  0.759 ms (median of 300), on Intel Xeon @ 2.30GHz x86-64; same SVG.
 
 ### CI
 

@@ -17,6 +17,7 @@
 #include "php.h"
 #include "Zend/zend_smart_str.h"
 #include <math.h>
+#include <float.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -567,28 +568,52 @@ typedef struct {
 	double scale;     /* outline unit -> pixel; (1/64) for FT loaded at px */
 } fc_path_cap_ctx;
 
-static void fc_emit_num(smart_str *buf, double v)
+/* Write v into out as %.2f with trailing zeros trimmed, locale-independent
+ * and allocation-free (see fc_svg_fmt_num); returns the byte count, at
+ * most FC_NUM2_MAX. Used per glyph-outline coordinate, so it fills a
+ * caller buffer instead of growing the smart_str piece by piece. */
+#define FC_NUM2_MAX 24
+static size_t fc_fmt_num2(char *out, double v)
 {
-	/* %.2f-equivalent, locale-independent, allocation-free (see
-	 * fc_svg_fmt_num). Used per glyph-outline coordinate. */
-	if (v == 0.0) { smart_str_appendc(buf, '0'); return; }
+	if (v == 0.0) { out[0] = '0'; return 1; }
 	int neg = v < 0.0;
 	double av = neg ? -v : v;
 	/* Guard the cast below (see fc_svg_fmt_num): glyph coords are em-bounded
 	 * today, but keep the two formatters consistent so a future unbounded
 	 * caller can't hit (long long) UB. */
-	if (!(av < 9.0e18)) { smart_str_appendc(buf, '0'); return; }
+	if (!(av < 9.0e18)) { out[0] = '0'; return 1; }
 	long long ip = (long long)av;
-	int d = (int)nearbyint((av - (double)ip) * 100.0);   /* two decimals */
+	/* Two decimals: round t = frac * 100 half-to-even, as nearbyint()
+	 * does under the default FE_TONEAREST, without the libm call. t is
+	 * in [0, 100), so t - (int)t is exact. x87 excess precision could
+	 * keep t wider than the double nearbyint() would get, so such
+	 * builds keep the call. */
+	double t = (av - (double)ip) * 100.0;
+#if defined(FLT_EVAL_METHOD) && FLT_EVAL_METHOD != 0
+	int d = (int)nearbyint(t);
+#else
+	int d = (int)t;
+	double r = t - (double)d;
+	if (r > 0.5 || (r == 0.5 && (d & 1))) d++;
+#endif
 	if (d >= 100) { ip++; d -= 100; }
-	if (ip == 0 && d == 0) { smart_str_appendc(buf, '0'); return; }
-	if (neg) smart_str_appendc(buf, '-');
-	smart_str_append_long(buf, (zend_long)ip);
+	if (ip == 0 && d == 0) { out[0] = '0'; return 1; }
+	size_t n = 0;
+	if (neg) out[n++] = '-';
+	/* Same digits as smart_str_append_long((zend_long)ip). */
+	zend_long zl = (zend_long)ip;
+	zend_ulong u = (zend_ulong)zl;
+	if (zl < 0) { out[n++] = '-'; u = (zend_ulong)0 - u; }
+	char rev[MAX_LENGTH_OF_LONG];
+	int k = 0;
+	do { rev[k++] = (char)('0' + u % 10); u /= 10; } while (u);
+	while (k) out[n++] = rev[--k];
 	if (d) {
-		smart_str_appendc(buf, '.');
-		smart_str_appendc(buf, (char)('0' + d / 10));
-		if (d % 10) smart_str_appendc(buf, (char)('0' + d % 10));
+		out[n++] = '.';
+		out[n++] = (char)('0' + d / 10);
+		if (d % 10) out[n++] = (char)('0' + d % 10);
 	}
+	return n;
 }
 
 /* Capture-pass callbacks: record FT outline at pen_x=0 into ops/pts.
@@ -669,24 +694,30 @@ static const FT_Outline_Funcs fc_cap_funcs = {
 
 /* Replay a cached glyph command stream into `out` with pen_x applied
  * to each X coordinate. Same %.2f / trim-trailing-zero format as
- * fc_emit_num. */
+ * fc_fmt_num2. */
 static void fc_replay_cached_glyph(smart_str *out, const fc_glyph_cache_entry *e,
                                     double pen_x)
 {
+	/* One op is a letter plus up to three "x y" pairs: format it into a
+	 * stack buffer and append once, instead of one smart_str call (and
+	 * capacity check) per character. */
+	char line[1 + 6 * (FC_NUM2_MAX + 1)];
 	int pi = 0;
 	for (int oi = 0; oi < e->n_ops; oi++) {
 		char op = e->ops[oi];
 		int n = (op == 'M' || op == 'L') ? 1
 		      : (op == 'Q') ? 2
 		      : 3;
-		smart_str_appendc(out, op);
+		size_t len = 0;
+		line[len++] = op;
 		for (int k = 0; k < n; k++) {
-			fc_emit_num(out, pen_x + e->pts[pi]);
-			smart_str_appendc(out, ' ');
-			fc_emit_num(out, e->pts[pi + 1]);
-			if (k + 1 < n) smart_str_appendc(out, ' ');
+			len += fc_fmt_num2(line + len, pen_x + e->pts[pi]);
+			line[len++] = ' ';
+			len += fc_fmt_num2(line + len, e->pts[pi + 1]);
+			if (k + 1 < n) line[len++] = ' ';
 			pi += 2;
 		}
+		smart_str_appendl(out, line, len);
 	}
 }
 
