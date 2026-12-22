@@ -57,21 +57,23 @@ foreach ([
         [[0, 1], [90, .5], [450, .8], [180, .5], [270, .5]],
         [[0, 1], [90, .8], [180, .5], [270, .5]],
     ],
-    'sub-degree sweep' => [
-        [[0.4, 1], [0.8, .5], [180, .5]],
-        [[0.8, .5], [180, .5]],
-    ],
 ] as $name => [$points, $expected]) {
     $ok = roseDiscs($points) === 0 && rosePaths($points) === rosePaths($expected);
     echo "$name: ", $ok ? "no disc\n" : "wrong\n";
 }
 
-/* A sweep just short of 360 degrees truncates to a full turn and keeps
- * its disc; the sub-degree closing wedge is dropped. */
-$near = roseSvg([[0, 1], [359.6, .5]]);
-echo 'near-full sweep: ', roseDiscs([[0, 1], [359.6, .5]]) === 1
-    && str_contains($near, '<circle cx="200" cy="204" r="160" fill="#123456"/>')
-    && rosePaths([[0, 1], [359.6, .5]]) === [] ? "full circle\n" : "wrong\n";
+/* A sub-degree sweep keeps its own wedge without painting a disc. */
+$narrow = [[0.4, 1], [0.8, .5], [180, .5]];
+echo 'sub-degree sweep: ', roseDiscs($narrow) === 0
+    && count(rosePaths($narrow)) === 3 ? "no disc\n" : "wrong\n";
+
+/* A sweep just short of 360 degrees leaves room for the closing wedge. */
+$near = rosePaths([[0, 1], [359.6, .5]]);
+echo 'near-full sweep: ', roseDiscs([[0, 1], [359.6, .5]]) === 0
+    && $near === [
+        'M200,204 L360,205.1 A160,160 0 1,1 360,204 Z',
+        'M200,204 L280,204 A80,80 0 0,1 280,204.6 Z',
+    ] ? "both wedges\n" : "wrong\n";
 ?>
 --EXPECT--
 gap: closed
@@ -84,4 +86,4 @@ singleton: full circle
 closing duplicate: no disc
 mid-series duplicate: no disc
 sub-degree sweep: no disc
-near-full sweep: full circle
+near-full sweep: both wedges
