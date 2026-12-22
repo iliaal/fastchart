@@ -144,31 +144,25 @@ int fastchart_polar_render_to_target(fastchart_polar_obj *self, fastchart_target
                 double r = series[s].radii[i];
                 if (r <= 0) continue;
                 int rr_px = (int)polar_scaled_radius(r, rmax, (double)radius);
-                /* Renderer angles are CW with 0° at 3-o'clock; our
-                 * angles are CCW math angles. Convert by negating
-                 * and adding 360 so the renderer draws the wedge oriented
-                 * the same way as the line/area branch. fmod first so a
-                 * finite-but-large user angle can't overflow the int cast
-                 * (float-cast-overflow UB); it bounds the value to
-                 * (-360, 360) and the < 0 adjust normalizes the rest. */
-                int gd_a = (int)fmod(360.0 - a1, 360.0);
-                int gd_b = (int)fmod(360.0 - a0, 360.0);
-                if (gd_a < 0) gd_a += 360;
-                if (gd_b < 0) gd_b += 360;
-                /* Equal truncated endpoints render as a full disc. That is
-                 * right for a singleton and for a sweep just short of 360,
-                 * but a bearing repeated modulo 360 (or a sub-degree sweep)
-                 * would cover every other wedge, so the true sweep decides. */
-                if (gd_a == gd_b && upto > 1) {
-                    double sweep = fmod(fmod(a1, 360.0) - fmod(a0, 360.0), 360.0);
-                    if (sweep < 0) sweep += 360.0;
-                    if (sweep < 180.0) continue;
+                /* Renderer angles are CW with 0° at 3-o'clock; ours are CCW
+                 * math angles, so the wedge starts at the negated next angle
+                 * and spans the gap between the two. fmod first, so large
+                 * finite angles cannot overflow the subtraction. */
+                double from = fmod(a0, 360.0);
+                double to = fmod(a1, 360.0);
+                double sweep = fmod(to - from, 360.0);
+                if (sweep < 0) sweep += 360.0;
+                if (upto == 1) {
+                    sweep = 360.0;
+                } else if (sweep < 1e-9 || sweep > 360.0 - 1e-9) {
+                    /* A bearing repeated modulo 360, up to rounding in the
+                     * caller's angles, spans nothing. */
+                    continue;
                 }
-                if (gd_b <= gd_a) gd_b += 360;
                 fastchart_target_arc(t, cx, cy, rr_px, rr_px,
-                                     (double)gd_a, (double)gd_b, color, 1, 0);
+                                     -to, -to + sweep, color, 1, 0);
                 fastchart_target_arc(t, cx, cy, rr_px, rr_px,
-                                     (double)gd_a, (double)gd_b, pal.border, 0, 1);
+                                     -to, -to + sweep, pal.border, 0, 1);
             }
             if (series[s].label && legend_count < FASTCHART_MAX_POLAR_SERIES) {
                 legend_colors[legend_count] = color;

@@ -45,6 +45,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Sankey diagrams keep minimum-height node bars inside the plot when
   their two-pixel minimum would otherwise push a column past its bottom.
   Affected diagrams scale every ribbon proportionally.
+- `PolarChart::STYLE_ROSE` wedges follow fractional bearings instead of whole
+  degrees, and sub-degree wedges are no longer lost. `BAR_RADIAL` tracks and
+  other arcs just short of a full turn no longer vanish at small radii.
 
 ### Performance
 

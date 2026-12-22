@@ -426,9 +426,20 @@ void fc_svg_emit_path_arc(smart_str *buf,
     double sweep = end_deg - start_deg;
     if (sweep < 0) sweep += 360.0;  /* normalise */
 
-    /* Full-circle (or larger): SVG arc cannot draw a full circle in
-     * one path command, so split into two semicircles. */
-    if (sweep >= 359.999) {
+    double s_rad = start_deg * M_PI / 180.0;
+    double e_rad = end_deg   * M_PI / 180.0;
+    double x0 = cx + rx * cos(s_rad);
+    double y0 = cy + ry * sin(s_rad);
+    double x1 = cx + rx * cos(e_rad);
+    double y1 = cy + ry * sin(e_rad);
+
+    /* SVG skips an arc command whose endpoints are equal, so a full
+     * circle cannot be one path command. Coordinates are written to one
+     * decimal, so a sweep just short of a full turn can print equal
+     * endpoints too; the missing gap is at most 0.1px per axis, so draw the
+     * full circle. */
+    if (sweep >= 359.999
+            || (sweep > 180.0 && fabs(x1 - x0) <= 0.1 && fabs(y1 - y0) <= 0.1)) {
         /* Draw as two half-arcs joined. For a filled wedge that's the
          * whole circle, just emit an <ellipse>. */
         if (fill) {
@@ -440,12 +451,6 @@ void fc_svg_emit_path_arc(smart_str *buf,
         return;
     }
 
-    double s_rad = start_deg * M_PI / 180.0;
-    double e_rad = end_deg   * M_PI / 180.0;
-    double x0 = cx + rx * cos(s_rad);
-    double y0 = cy + ry * sin(s_rad);
-    double x1 = cx + rx * cos(e_rad);
-    double y1 = cy + ry * sin(e_rad);
     int large = (sweep > 180.0) ? 1 : 0;
     int sweep_flag = 1;  /* CW to match gd */
 
