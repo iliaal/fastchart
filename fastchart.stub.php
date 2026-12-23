@@ -344,7 +344,8 @@ abstract class Chart
      *
      * Supported by AreaChart, BarChart, BoxPlot, BubbleChart,
      * LineChart, ScatterChart, StockChart, Waterfall, and ParetoChart;
-     * other chart types accept and silently ignore the call.
+     * other chart types accept and silently ignore the call. A line
+     * outside its axis range is not drawn.
      */
     public function addHorizontalLine(float $value, ?string $label = null, ?int $color = null): static {}
     public function addVerticalLine(float $position, ?string $label = null, ?int $color = null): static {}

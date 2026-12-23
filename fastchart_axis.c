@@ -2210,6 +2210,23 @@ static zval *find_annotations(fastchart_obj *chart)
     return list;
 }
 
+/* The value-to-pixel mappers clamp to the plot edge, so a reference value
+ * outside the axis has to be dropped before mapping. The slack keeps a
+ * value that equals an axis end up to rounding, so it is a few ulps: a
+ * fraction of the span reaches far past the end of a wide axis. A log
+ * axis takes it per end, or the top would swallow the low decades. */
+bool fastchart_value_on_axis(double v, const fastchart_value_range *range)
+{
+    if (!isfinite(v)) return false;
+    const double ulps = 4.0 * DBL_EPSILON;
+    if (range->log_scale) {
+        return v > 0.0 && v >= range->min * (1.0 - ulps)
+            && v <= range->max * (1.0 + ulps);
+    }
+    double slack = ulps * fmax(fabs(range->min), fabs(range->max));
+    return v >= range->min - slack && v <= range->max + slack;
+}
+
 void fastchart_draw_h_annotations(fastchart_target_t *t, fastchart_obj *chart,
                                   const fastchart_rect *plot,
                                   const fastchart_palette *pal,
@@ -2232,8 +2249,8 @@ void fastchart_draw_h_annotations(fastchart_target_t *t, fastchart_obj *chart,
         if (!value_zv || Z_TYPE_P(value_zv) != IS_DOUBLE) continue;
         double v = Z_DVAL_P(value_zv);
 
+        if (!fastchart_value_on_axis(v, yrange)) continue;
         int y = fastchart_y_to_pixel(v, yrange, plot);
-        if (y < plot->y0 || y > plot->y1) continue;
 
         int color = annotation_color(pal, t,
             zend_hash_str_find(Z_ARRVAL_P(entry), "color", 5));
@@ -2401,8 +2418,8 @@ void fastchart_draw_horizontal_bar_annotations(fastchart_target_t *t, fastchart_
 
         if (strcmp(Z_STRVAL_P(kind_zv), "h") == 0) {
             /* Value-axis annotation: vertical screen line at x=value. */
+            if (!fastchart_value_on_axis(v, xrange)) continue;
             int x = fastchart_x_to_pixel(v, xrange, plot);
-            if (x < plot->x0 || x > plot->x1) continue;
             fastchart_target_line(t, x, plot->y0 + 1, x, plot->y1 - 1,
                                   color, 1, FASTCHART_DASH_DASHED);
             if (label && font) {

@@ -803,14 +803,13 @@ int fastchart_stock_render_to_target(fastchart_stock_obj *self, fastchart_target
                 ? fastchart_target_color_rgb(t, pane->color_rgb)
                 : pal.series[(slot + 4) % FASTCHART_PALETTE_SERIES_N];
 
-            if (pane->has_reference) {
+            if (pane->has_reference &&
+                fastchart_value_on_axis(pane->reference, &pr)) {
                 int ry = fastchart_y_to_pixel(pane->reference, &pr, &indicator_panes[slot]);
-                if (ry >= indicator_panes[slot].y0 && ry <= indicator_panes[slot].y1) {
-                    fastchart_target_line(t,
-                        indicator_panes[slot].x0 + 1, ry,
-                        indicator_panes[slot].x1 - 1, ry,
-                        pal.grid, 1, FASTCHART_DASH_DASHED);
-                }
+                fastchart_target_line(t,
+                    indicator_panes[slot].x0 + 1, ry,
+                    indicator_panes[slot].x1 - 1, ry,
+                    pal.grid, 1, FASTCHART_DASH_DASHED);
             }
 
             /* Histogram (third series) drawn FIRST so the line series

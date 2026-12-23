@@ -51,6 +51,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Data values above 1e12 are no longer dropped, or rejected with
   `ValueError`, so market caps and national budgets render; the limit is now
   1e15.
+- A reference line outside the axis (`addHorizontalLine()`, or an indicator
+  pane's `reference`) is no longer drawn at the plot edge with its label.
 
 ### Performance
 
