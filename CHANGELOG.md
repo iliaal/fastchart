@@ -86,6 +86,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `renderSvg()` formats glyph outline numbers in the default `SVG_TEXT_PATHS`
   mode with fewer calls per number. A 100-bar ParetoChart took 0.624 ms, not
   0.759 ms (median of 300), on Intel Xeon @ 2.30GHz x86-64; same SVG.
+- `NetworkChart` packed repulsion (GCC/Clang x86-64 and AArch64, MSVC x64,
+  and MSVC x86 with SSE2, when `FASTCHART_NETWORK_SCALAR` is unset, empty,
+  or starts with `0`, and row pair count `m = n - i - 1 > 0`) processes
+  pairs two at a time in registers instead of staging six `n`-element scratch
+  arrays, keeping a two-array rollback snapshot of `dx[i+1..n)` and
+  `dy[i+1..n)` for `d < 0.01` retries. On Intel Xeon Linux x86-64 (PHP
+  8.4.27, GCC 14.2.0 `-g -O2`), `bench/review_perf.php --scenario=network_cold`
+  (512-node, 300-iteration first render) went from 141.311 ms to 93.773 ms
+  (-33.6% time; median of 10 interleaved ABBA runs per side) with identical
+  SVG output; cached `network_hot` stayed flat (0.100 ms to 0.099 ms).
 
 ### CI
 

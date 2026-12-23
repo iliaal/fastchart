@@ -17,6 +17,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include <stdint.h>
+#include <string.h>
 
 #include "php.h"
 #include "Zend/zend_exceptions.h"
@@ -58,67 +59,107 @@ static inline double fc_xs_unit(uint32_t *s)
     return (double)fc_xs_next(s) / (double)UINT32_MAX;
 }
 
-#ifdef FC_NET_PACKED
-/* sqrt and the three divisions per pair dominate repulsion. Computes, for
- * t < m, d = sqrt(q[t]), f[t] = k2 / d, ux[t] = rx[t] / d, uy[t] = ry[t] / d.
- * Packed sqrt/div are correctly rounded like the scalar ops. The caller
- * computes squared distances with the scalar path's own expression,
- * ddx * ddx + ddy * ddy. Force accumulation stays a sequential scalar loop
- * so a vectorized reduction cannot change association. Returns false when any d is
- * below 0.01; the caller then redoes the row with the scalar jitter path,
- * which draws from the PRNG in pair order. Without packed instructions
- * the original pair loop is faster, so other builds keep only that. */
-static bool fc_net_row_forces(const double *rx, const double *ry,
-                              const double *q, double *f, double *ux,
-                              double *uy, int m, double k2)
-{
-	int t = 0;
-#ifdef FC_NET_SSE2
-	const __m128d vk2 = _mm_set1_pd(k2);
-	const __m128d vmin = _mm_set1_pd(0.01);
-	int lt = 0;
-	for (; t + 2 <= m; t += 2) {
-		__m128d d = _mm_sqrt_pd(_mm_loadu_pd(q + t));
-		lt |= _mm_movemask_pd(_mm_cmplt_pd(d, vmin));
-		_mm_storeu_pd(f + t, _mm_div_pd(vk2, d));
-		_mm_storeu_pd(ux + t, _mm_div_pd(_mm_loadu_pd(rx + t), d));
-		_mm_storeu_pd(uy + t, _mm_div_pd(_mm_loadu_pd(ry + t), d));
-	}
-	if (lt) return false;
-#else
-	const float64x2_t vk2 = vdupq_n_f64(k2);
-	const float64x2_t vmin = vdupq_n_f64(0.01);
-	uint64x2_t lt = vdupq_n_u64(0);
-	for (; t + 2 <= m; t += 2) {
-		float64x2_t d = vsqrtq_f64(vld1q_f64(q + t));
-		lt = vorrq_u64(lt, vcltq_f64(d, vmin));
-		vst1q_f64(f + t, vdivq_f64(vk2, d));
-		vst1q_f64(ux + t, vdivq_f64(vld1q_f64(rx + t), d));
-		vst1q_f64(uy + t, vdivq_f64(vld1q_f64(ry + t), d));
-	}
-	if (vgetq_lane_u64(lt, 0) | vgetq_lane_u64(lt, 1)) return false;
-#endif
-	for (; t < m; t++) {
-		double d = sqrt(q[t]);
-		if (d < 0.01) return false;
-		f[t] = k2 / d;
-		ux[t] = rx[t] / d;
-		uy[t] = ry[t] / d;
-	}
-	return true;
-}
-#endif
-
-/* gcc 15+ will vectorize the running-sum loop over four pairs, which
+/* gcc 15+ can vectorize a running-sum loop, which
  * changes FMA association versus the scalar path's sequential
  * dxi += ux * force and makes layouts diverge. Keep that loop scalar.
- * GCC before 14 has no novector pragma and leaves this loop scalar. */
+ * GCC before 14 has no novector pragma; fc_net_row_stream unrolls its
+ * two-pair update there so SLP packing cannot break FMA parity. */
 #if defined(__clang__)
 #  define FC_NET_NOVECTOR_LOOP _Pragma("clang loop vectorize(disable) interleave(disable)")
 #elif defined(__GNUC__) && __GNUC__ >= 14
 #  define FC_NET_NOVECTOR_LOOP _Pragma("GCC novector")
 #else
 #  define FC_NET_NOVECTOR_LOOP
+#endif
+
+#ifdef FC_NET_PACKED
+/* Register-resident packed repulsion for row i (m = n - i - 1 > 0).
+ * Processes pairs two at a time using packed sqrt and the three divisions
+ * (all correctly rounded like the scalar ops), keeping offsets, squared
+ * distances and force terms off the heap instead of staging six n-element
+ * scratch arrays. Squared distances use the scalar path's own expression
+ * (ddx * ddx + ddy * ddy), and force accumulation runs sequentially in
+ * pair order with vectorization disabled so FMA association matches the
+ * scalar loop. Leaves dx[i]/dy[i] untouched until success. Returns false
+ * as soon as any d < 0.01; earlier pairs may already have updated
+ * dx[i+1..n) and dy[i+1..n), so the caller restores its snapshot and
+ * reruns the row with the scalar jitter path. */
+static bool fc_net_row_stream(const double *px, const double *py,
+                              double *dx, double *dy, int i, int n, double k2)
+{
+	const int m = n - i - 1;
+	const double pxi = px[i], pyi = py[i];
+	double dxi = dx[i], dyi = dy[i];
+	int t = 0;
+#ifdef FC_NET_SSE2
+	const __m128d vk2 = _mm_set1_pd(k2);
+	const __m128d vmin = _mm_set1_pd(0.01);
+#else
+	const float64x2_t vk2 = vdupq_n_f64(k2);
+	const float64x2_t vmin = vdupq_n_f64(0.01);
+#endif
+	for (; t + 2 <= m; t += 2) {
+		int j = i + 1 + t;
+		double rxb[2], ryb[2], qb[2], fb[2], uxb[2], uyb[2];
+		for (int u = 0; u < 2; u++) {
+			double ddx = pxi - px[j + u];
+			double ddy = pyi - py[j + u];
+			rxb[u] = ddx;
+			ryb[u] = ddy;
+			qb[u] = ddx * ddx + ddy * ddy;
+		}
+#ifdef FC_NET_SSE2
+		__m128d d = _mm_sqrt_pd(_mm_loadu_pd(qb));
+		if (_mm_movemask_pd(_mm_cmplt_pd(d, vmin))) return false;
+		_mm_storeu_pd(fb, _mm_div_pd(vk2, d));
+		_mm_storeu_pd(uxb, _mm_div_pd(_mm_loadu_pd(rxb), d));
+		_mm_storeu_pd(uyb, _mm_div_pd(_mm_loadu_pd(ryb), d));
+#else
+		float64x2_t d = vsqrtq_f64(vld1q_f64(qb));
+		uint64x2_t lt = vcltq_f64(d, vmin);
+		if (vgetq_lane_u64(lt, 0) | vgetq_lane_u64(lt, 1)) return false;
+		vst1q_f64(fb, vdivq_f64(vk2, d));
+		vst1q_f64(uxb, vdivq_f64(vld1q_f64(rxb), d));
+		vst1q_f64(uyb, vdivq_f64(vld1q_f64(ryb), d));
+#endif
+#if defined(__GNUC__) && !defined(__clang__) && __GNUC__ < 14
+		/* GCC < 14 lacks #pragma GCC novector and will SLP-pack a 2-iter loop
+		 * into vmulpd, breaking FMA contraction parity with the scalar loop
+		 * (seen on GCC 12 -march=x86-64-v3). Keep both steps unrolled. */
+		{
+			double force = fb[0], ux = uxb[0], uy = uyb[0];
+			dxi += ux * force; dyi += uy * force;
+			dx[j] -= ux * force; dy[j] -= uy * force;
+		}
+		{
+			double force = fb[1], ux = uxb[1], uy = uyb[1];
+			dxi += ux * force; dyi += uy * force;
+			dx[j + 1] -= ux * force; dy[j + 1] -= uy * force;
+		}
+#else
+		FC_NET_NOVECTOR_LOOP
+		for (int u = 0; u < 2; u++) {
+			double force = fb[u];
+			double ux = uxb[u], uy = uyb[u];
+			dxi += ux * force; dyi += uy * force;
+			dx[j + u] -= ux * force; dy[j + u] -= uy * force;
+		}
+#endif
+	}
+	for (; t < m; t++) {
+		int j = i + 1 + t;
+		double ddx = pxi - px[j];
+		double ddy = pyi - py[j];
+		double d = sqrt(ddx * ddx + ddy * ddy);
+		if (d < 0.01) return false;
+		double force = k2 / d;
+		double ux = ddx / d, uy = ddy / d;
+		dxi += ux * force; dyi += uy * force;
+		dx[j] -= ux * force; dy[j] -= uy * force;
+	}
+	dx[i] = dxi; dy[i] = dyi;
+	return true;
+}
 #endif
 
 /* FASTCHART_NETWORK_SCALAR=1 forces the pre-packed pair loop. Used by
@@ -193,10 +234,9 @@ int fastchart_network_render_to_target(fastchart_network_obj *self, fastchart_ta
 		double *dx = ecalloc((size_t)n, sizeof(*dx));
 		double *dy = ecalloc((size_t)n, sizeof(*dy));
 #ifdef FC_NET_PACKED
-		/* Per-row scratch: offsets, squared distances, force terms. */
-		double *rx = safe_emalloc((size_t)n, 6 * sizeof(double), 0);
-		double *ry = rx + n, *rq = ry + n, *rf = rq + n;
-		double *rux = rf + n, *ruy = rux + n;
+		/* Rollback snapshot of dx[i+1..n) and dy[i+1..n) for rare d < 0.01 retries. */
+		double *sx = safe_emalloc((size_t)n, 2 * sizeof(double), 0);
+		double *sy = sx + n;
 		const int force_scalar = fc_net_force_scalar();
 #endif
 
@@ -233,27 +273,14 @@ int fastchart_network_render_to_target(fastchart_network_obj *self, fastchart_ta
 #ifdef FC_NET_PACKED
 				if (!force_scalar) {
 				int m = n - i - 1;
-				const double pxi = px[i], pyi = py[i];
-				for (int t = 0; t < m; t++) {
-					double ddx = pxi - px[i + 1 + t];
-					double ddy = pyi - py[i + 1 + t];
-					rx[t] = ddx;
-					ry[t] = ddy;
-					rq[t] = ddx * ddx + ddy * ddy;
-				}
-				if (EXPECTED(fc_net_row_forces(rx, ry, rq, rf, rux, ruy, m, k2))) {
-					double dxi = dx[i], dyi = dy[i];
-					FC_NET_NOVECTOR_LOOP
-					for (int t = 0; t < m; t++) {
-						int j = i + 1 + t;
-						double force = rf[t];
-						double ux = rux[t], uy = ruy[t];
-						dxi += ux * force; dyi += uy * force;
-						dx[j] -= ux * force; dy[j] -= uy * force;
-					}
-					dx[i] = dxi; dy[i] = dyi;
+				if (m <= 0) continue;
+				memcpy(sx, dx + i + 1, (size_t)m * sizeof(double));
+				memcpy(sy, dy + i + 1, (size_t)m * sizeof(double));
+				if (EXPECTED(fc_net_row_stream(px, py, dx, dy, i, n, k2))) {
 					continue;
 				}
+				memcpy(dx + i + 1, sx, (size_t)m * sizeof(double));
+				memcpy(dy + i + 1, sy, (size_t)m * sizeof(double));
 				}
 #endif
 				for (int j = i + 1; j < n; j++) {
@@ -319,7 +346,7 @@ int fastchart_network_render_to_target(fastchart_network_obj *self, fastchart_ta
 				: (plot_y0 + plot_y1) / 2.0;
 		}
 #ifdef FC_NET_PACKED
-		efree(rx);
+		efree(sx);
 #endif
 		efree(dx);
 		efree(dy);
