@@ -61,6 +61,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reported instead of ending the request with no message.
 - Label formats with the `'` flag now throw `ValueError`; they were accepted
   and then printed as the label text.
+- The documentation of gradient fill, drop shadow, bar width, line
+  interpolation, log-axis ranges, bubble size and text annotation coordinates
+  now matches what is drawn.
 
 ### Performance
 

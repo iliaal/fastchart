@@ -568,8 +568,8 @@ for tile-sized previews.
 ## 25. Overlays, text, icons
 
 `addOverlaySeries` traces an extra polyline (or area) on top of the
-chart. `addTextAnnotation` places free-floating text at chart
-coordinates. `addIconAt` overlays an external image at a data point.
+chart. `addTextAnnotation` places free-floating text at canvas
+pixel coordinates. `addIconAt` overlays an external image at a data point.
 
 ```php
 (new FastChart\LineChart(720, 380))
@@ -577,7 +577,7 @@ coordinates. `addIconAt` overlays an external image at a data point.
     ->setSeries([['label' => 'Visitors', 'data' => [/* … */]]])
     ->addOverlaySeries('line', [/* baseline values */],
                        ['color' => 0x9D9D9D, 'thickness' => 1])
-    ->addTextAnnotation('campaign launch', 3, 7000, 0xE34A6F)
+    ->addTextAnnotation('campaign launch', 230, 60, 0xE34A6F)
     ->addIconAt(3, 5200, '/tmp/star.png', 20, 20)
     ->renderToFile('25_overlays_text_icons.png');
 ```
