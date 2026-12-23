@@ -2538,7 +2538,6 @@ void fastchart_draw_x_axis_time(fastchart_target_t *t, fastchart_obj *chart,
      * numeric auto-density path below in that case. */
     struct tm tm_buf;
     if (chart->date_axis_every > 0 && fc_gmtime((time_t)t_min, &tm_buf)) {
-        zend_long every = chart->date_axis_every;
         switch (chart->date_axis_unit) {
             case FASTCHART_DATE_DAY:
                 tm_buf.tm_hour = 0; tm_buf.tm_min = 0; tm_buf.tm_sec = 0;
@@ -2579,6 +2578,28 @@ void fastchart_draw_x_axis_time(fastchart_target_t *t, fastchart_obj *chart,
             cur = fc_timegm(&tm_buf);
         }
 
+        /* At most 64 ticks are drawn. Widen a stride that needs more, or
+         * the ticks stop early and the rest of the axis stays blank. Count
+         * calendar units: an average month length is off near a boundary. */
+        zend_long every = chart->date_axis_every;
+        double units = 0.0;
+        struct tm tm_end;
+        if (chart->date_axis_unit == FASTCHART_DATE_DAY
+                || chart->date_axis_unit == FASTCHART_DATE_WEEK) {
+            units = floor(((double)t_max - (double)cur) / 86400.0
+                / (chart->date_axis_unit == FASTCHART_DATE_WEEK ? 7.0 : 1.0));
+        } else if (!fc_gmtime((time_t)t_max, &tm_end)) {
+            units = HUGE_VAL;
+        } else {
+            double years = (double)tm_end.tm_year - (double)tm_buf.tm_year;
+            double months = years * 12.0 + (tm_end.tm_mon - tm_buf.tm_mon);
+            units = chart->date_axis_unit == FASTCHART_DATE_YEAR ? years
+                : chart->date_axis_unit == FASTCHART_DATE_QUARTER
+                    ? floor(months / 3.0) : months;
+        }
+        if (units >= 64.0 * (double)every) {
+            every *= (zend_long)fmin(units / (64.0 * (double)every), 1000.0) + 1;
+        }
         int n_emitted = 0;
         while (cur <= t_max && n_emitted < 64) {
             int x = fastchart_x_time_to_pixel(plot, (zend_long)cur, t_min, t_max);
