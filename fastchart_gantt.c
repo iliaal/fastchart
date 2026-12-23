@@ -26,6 +26,16 @@
 #include <time.h>
 #include <math.h>
 
+/* The time mapper clamps to the plot edge. A task entirely outside
+ * setTimeRange() keeps its row and label but gets no mark and no dependency
+ * arrow: at the edge they would claim a date it does not have. */
+static bool gantt_task_in_range(const fastchart_gantt_task *task,
+                                zend_long t_min, zend_long t_max)
+{
+    zend_long mark_start = task->is_milestone ? task->end : task->start;
+    return task->end >= t_min && mark_start <= t_max;
+}
+
 int fastchart_gantt_render_to_target(fastchart_gantt_obj *self, fastchart_target_t *t)
 {
     if (self->task_count == 0) {
@@ -136,7 +146,9 @@ int fastchart_gantt_render_to_target(fastchart_gantt_obj *self, fastchart_target
             color = fastchart_target_color_rgb(t, (int)tasks[i].color_rgb);
         }
 
-        if (tasks[i].is_milestone) {
+        if (!gantt_task_in_range(&tasks[i], t_min, t_max)) {
+            /* nothing to draw */
+        } else if (tasks[i].is_milestone) {
             int s = bar_h;
             fastchart_point_t diamond[4] = {
                 { x_end,           row_yc - s/2 },
@@ -175,6 +187,8 @@ int fastchart_gantt_render_to_target(fastchart_gantt_obj *self, fastchart_target
         for (int d = 0; d < tasks[i].n_deps; d++) {
             int di = tasks[i].deps[d];
             if (di < 0 || di >= n_tasks) continue;
+            if (!gantt_task_in_range(&tasks[i], t_min, t_max) ||
+                !gantt_task_in_range(&tasks[di], t_min, t_max)) continue;
             int ax = fastchart_x_time_to_pixel(&bars, tasks[di].end, t_min, t_max);
             int ay = bars.y0 + di * row_h + row_h / 2;
             int bx = fastchart_x_time_to_pixel(&bars, tasks[i].start, t_min, t_max);
