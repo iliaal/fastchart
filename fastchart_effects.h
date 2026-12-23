@@ -26,6 +26,6 @@ void fastchart_shadow_filled_rectangle(fastchart_target_t *t,
 void fastchart_shadow_filled_arc(fastchart_target_t *t,
                                  fastchart_obj *chart,
                                  int cx, int cy, int diameter,
-                                 int start_deg, int end_deg);
+                                 double start_deg, double end_deg);
 
 #endif /* FASTCHART_EFFECTS_H */

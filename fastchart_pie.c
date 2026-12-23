@@ -68,8 +68,11 @@ static int fastchart_pie_render_rings(fastchart_pie_obj *self,
             int color = ring->slices[i].color_rgb >= 0
                 ? fastchart_target_color_rgb(t, ring->slices[i].color_rgb)
                 : pal.series[i % FASTCHART_PALETTE_SERIES_N];
-            double s_deg = floor(start_deg);
-            double e_deg = ceil(start_deg + sweep);
+            /* Ring wedges have no radial border, so run each one a degree
+             * under the next to keep the background out of the antialiased
+             * seam. Rings start at -90, so 270 closes the turn. */
+            double s_deg = start_deg;
+            double e_deg = fmin(start_deg + sweep + 1.0, 270.0);
             fastchart_target_arc(t, cx, cy, ring_radius, ring_radius,
                                  s_deg, e_deg, color, 1, 0);
             fastchart_target_arc(t, cx, cy, ring_radius, ring_radius,
@@ -234,8 +237,8 @@ int fastchart_pie_render_to_target(fastchart_pie_obj *self, fastchart_target_t *
     for (int i = 0; i < n_slices; i++) {
         double sweep = pie_span * (slices[i].value / total);
         int color = slice_colors[i];
-        double s_deg = floor(start_deg);
-        double e_deg = ceil(start_deg + sweep);
+        double s_deg = start_deg;
+        double e_deg = start_deg + sweep;
 
         /* Variable-radius (rose) pie: scale this slice's outer radius
          * by its radius metric, normalised to the largest. A 0.35 floor
@@ -314,7 +317,7 @@ int fastchart_pie_render_to_target(fastchart_pie_obj *self, fastchart_target_t *
 
         fastchart_shadow_filled_arc(t, (fastchart_obj *)self,
                                     slice_cx, slice_cy, slice_radius * 2,
-                                    (int)s_deg, (int)e_deg);
+                                    s_deg, e_deg);
 
         fastchart_target_arc(t, slice_cx, slice_cy, slice_radius, slice_radius,
                              s_deg, e_deg, color, 1, 0);

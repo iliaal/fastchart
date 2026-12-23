@@ -48,6 +48,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `PolarChart::STYLE_ROSE` wedges follow fractional bearings instead of whole
   degrees, and sub-degree wedges are no longer lost. `BAR_RADIAL` tracks and
   other arcs just short of a full turn no longer vanish at small radii.
+- PieChart slices, nested rings, shadows and image-map hot-spots follow their
+  exact angles instead of whole degrees, so edges are no longer up to a degree
+  off, and the next slice no longer paints over one inside a single degree.
 
 ### Performance
 
