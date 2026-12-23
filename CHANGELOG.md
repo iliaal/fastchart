@@ -59,6 +59,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of leaving the rest of the axis without labels.
 - A fatal error inside a userland stream wrapper during an image load is
   reported instead of ending the request with no message.
+- Label formats with the `'` flag now throw `ValueError`; they were accepted
+  and then printed as the label text.
 
 ### Performance
 

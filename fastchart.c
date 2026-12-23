@@ -3604,7 +3604,7 @@ static int fastchart_validate_double_format(const zend_string *fmt, const char *
         }
         i++;
         while (i < len && (p[i] == '-' || p[i] == '+' || p[i] == ' ' ||
-                            p[i] == '#' || p[i] == '0' || p[i] == '\'')) i++;
+                            p[i] == '#' || p[i] == '0')) i++;
         /* Limit width and precision to 999: snprintf still spends CPU padding
          * truncated output, so huge widths can stall label rendering. */
         int wdigits = 0;
