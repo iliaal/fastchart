@@ -57,6 +57,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dependency arrows outside the range at its edge.
 - `setDateAxisStride()` widens a stride that needs more than 64 ticks instead
   of leaving the rest of the axis without labels.
+- A fatal error inside a userland stream wrapper during an image load is
+  reported instead of ending the request with no message.
 
 ### Performance
 
