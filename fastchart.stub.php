@@ -282,7 +282,8 @@ abstract class Chart
      * Radar/Polar::setSeries, Surface/Contour::setGrid,
      * Treemap/Waterfall/Heatmap/Sunburst/Sankey/etc.)
      * are best-effort: malformed entries are silently dropped
-     * (or turned into NaN) even when setStrict(true) is used.
+     * (or turned into NaN) even when setStrict(true) is used; this
+     * includes values above 1e15 where a setter caps magnitude.
      * See docs/README.md "Strict mode and best-effort parsing".
      *
      * Strict mode also applies at render time, on any chart type that

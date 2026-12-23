@@ -15,7 +15,7 @@ foreach ([1, 7, 1024, 1025, 2049] as $n) {
     $raw = array_reverse($ordered);
     $raw[0] += 1; // Use a different distribution to reset the clone.
     $filtered = $ordered;
-    array_splice($filtered, intdiv($n, 2), 0, [NAN, INF, -INF, 1.1e12, 'not a number']);
+    array_splice($filtered, intdiv($n, 2), 0, [NAN, INF, -INF, 1.1e15, 'not a number']);
     $a = violin($ordered);
     $b = violin($filtered);
     $b->setGroups([

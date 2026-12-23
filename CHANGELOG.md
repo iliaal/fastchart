@@ -48,6 +48,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `PolarChart::STYLE_ROSE` wedges follow fractional bearings instead of whole
   degrees, and sub-degree wedges are no longer lost. `BAR_RADIAL` tracks and
   other arcs just short of a full turn no longer vanish at small radii.
+- Data values above 1e12 are no longer dropped, or rejected with
+  `ValueError`, so market caps and national budgets render; the limit is now
+  1e15.
 
 ### Performance
 

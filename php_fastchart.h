@@ -764,10 +764,11 @@ typedef struct {
 /* Magnitude cap for user-supplied data values. Finite but enormous
  * inputs (e.g. 1e308) overflow squared sums and span subtractions to
  * Inf/NaN, which then reach int casts at draw time as undefined
- * behavior (garbage SVG coordinates). A trillion is already far beyond
- * any real chart value; values exceeding it in magnitude are rejected
- * at setter time so the layout math stays representable. */
-#define FASTCHART_MAX_DATA_MAG         1e12
+ * behavior (garbage SVG coordinates). Setters drop or reject values
+ * above this magnitude, and the best-effort ones do so without an error,
+ * so the cap has to sit above real data: market caps and national budgets
+ * pass 1e12. Doubles still hold every integer up to 1e15. */
+#define FASTCHART_MAX_DATA_MAG         1e15
 
 /* Byte cap for a single rendered-text string (title, axis title,
  * annotation label, series/slice label, etc.). Glyph-path SVG output
