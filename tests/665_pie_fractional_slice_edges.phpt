@@ -50,6 +50,11 @@ $rings = wedges((new PieChart(400, 400))->setRings([slices($inner), slices($valu
 echo 'outer ring: ', offEdges(array_slice($rings, 0, 4), $values, -90, 360, 1), "\n";
 echo 'inner ring: ', offEdges(array_slice($rings, 4), $inner, -90, 360, 1), "\n";
 
+/* The angles before the last value sum to just over a full turn; its wedge
+ * must stay empty instead of covering the ring. */
+$svg = (new PieChart(400, 400))->setRings([slices([36, 17, 1, 1e-300])])->renderSvg();
+echo 'discs in the last color: ', preg_match_all('/<circle [^>]*fill="#100003"/', $svg), "\n";
+
 /* A shadow is its slice moved by the shadow offset. */
 $all = wedges($pie()->setDropShadow(5, 7)->renderSvg());
 $same = 0;
@@ -78,5 +83,6 @@ full pie: 4 wedges, 0 off
 partial pie: 4 wedges, 0 off
 outer ring: 4 wedges, 0 off
 inner ring: 3 wedges, 0 off
+discs in the last color: 0
 shadows matching their slice: 4 of 4
 shared hot-spot edges: 4 of 4

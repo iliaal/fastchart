@@ -70,9 +70,11 @@ static int fastchart_pie_render_rings(fastchart_pie_obj *self,
                 : pal.series[i % FASTCHART_PALETTE_SERIES_N];
             /* Ring wedges have no radial border, so run each one a degree
              * under the next to keep the background out of the antialiased
-             * seam. Rings start at -90, so 270 closes the turn. */
+             * seam. Rings start at -90, so 270 closes the turn. The summed
+             * start of a tiny last wedge can round past 270, and an end below
+             * the start reads as a full turn. */
             double s_deg = start_deg;
-            double e_deg = fmin(start_deg + sweep + 1.0, 270.0);
+            double e_deg = fmax(s_deg, fmin(start_deg + sweep + 1.0, 270.0));
             fastchart_target_arc(t, cx, cy, ring_radius, ring_radius,
                                  s_deg, e_deg, color, 1, 0);
             fastchart_target_arc(t, cx, cy, ring_radius, ring_radius,
