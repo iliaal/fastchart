@@ -118,6 +118,12 @@ void fastchart_value_range_compute(double dmin, double dmax,
                                    int target_ticks,
                                    fastchart_value_range *out);
 
+/* Set the bounds of a linear range and regenerate its ticks, using the
+ * chart's forced interval when it has one. Requires mn < mx. */
+void fastchart_value_range_set_bounds(const fastchart_obj *chart,
+                                      double mn, double mx,
+                                      fastchart_value_range *out);
+
 /* Apply the chart's setYAxisRange() overrides on top of an
  * already-computed `out`. If the user forced min/max, ticks are
  * regenerated using the (also optional) forced interval. No-op if
@@ -426,6 +432,14 @@ char *fastchart_format_budget_label(fastchart_target_t *t,
 #define fastchart_format_tick_label(t_, chart_, fmt_, value_) \
     fastchart_format_budget_label((t_), (chart_), FC_LABEL_CHANNEL_TICK, \
                                   (fmt_), (value_))
+
+/* Text of one numeric axis tick: `format` when the application set one,
+ * else the decimals that the range's tick step needs. Returns an emalloc'd
+ * string, or NULL when the label must be skipped. */
+char *fastchart_format_axis_label(fastchart_target_t *t,
+                                  const fastchart_obj *chart,
+                                  const zend_string *format, double value,
+                                  const fastchart_value_range *range);
 
 /* Walk overlay series stored on chart->combo_overlays and
  * draw each as a line or area on top of the existing plot, using

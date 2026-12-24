@@ -18,6 +18,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   far from zero, such as 65000 to 65000.06, with or without an explicit
   interval. A range of exactly 15 intervals no longer doubles the step
   because of rounding.
+- `ParetoChart` labels its left axis with the values that the gridlines mark.
+  An axis up to 4 read 0, 1, 2, 2, 3, 4. `setYAxisRange()` intervals and
+  `setYAxisLabelFormat()` now apply to it too.
+- `VectorChart` gridlines and tick labels line up with the arrows. On a
+  560x520 chart with a 0 to 10 grid, the arrow at (0, 0) was drawn closer to
+  the 2 labels than to the 0 labels.
+- `VectorChart` tick labels keep their digits (1000001, not 1.0e+6) and follow
+  `setXAxisLabelFormat()` and `setYAxisLabelFormat()`.
+- Numeric axes label zero as `0.0` instead of `-0.0` on ranges such as
+  -0.6 to 0.6.
 
 ## [1.9.1] - 2026-12-23
 

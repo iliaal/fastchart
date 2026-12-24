@@ -549,8 +549,8 @@ abstract class Chart
 
     /**
      * sprintf format string for X-axis tick labels when the X axis
-     * is numeric (Stock charts, scatter). Empty string reverts to
-     * auto-formatting. No effect on category-axis charts; use
+     * is numeric (such as Stock, Scatter, Vector). Empty string
+     * reverts to auto-formatting. No effect on category-axis charts; use
      * setCategoryLabels() instead.
      */
     public function setXAxisLabelFormat(string $format): static {}
@@ -1781,7 +1781,8 @@ final class ParetoChart extends Chart
     /**
      * Printf format for the bar value labels (when setShowValues is
      * on). Default `%.0f`. Same validation rules as
-     * setYAxisLabelFormat.
+     * setYAxisLabelFormat. It also formats the left-axis tick labels
+     * unless setYAxisLabelFormat() is set.
      */
     public function setValueFormat(string $format): static {}
 
