@@ -78,7 +78,7 @@ void fastchart_shadow_filled_rectangle(fastchart_target_t *t,
 void fastchart_shadow_filled_arc(fastchart_target_t *t,
                                  fastchart_obj *chart,
                                  int cx, int cy, int diameter,
-                                 int start_deg, int end_deg)
+                                 double start_deg, double end_deg)
 {
     if (!chart->has_drop_shadow) return;
     int handle = shadow_color_handle(t, chart);
@@ -88,6 +88,6 @@ void fastchart_shadow_filled_arc(fastchart_target_t *t,
         cx + (int)chart->shadow_dx,
         cy + (int)chart->shadow_dy,
         radius, radius,
-        (double)start_deg, (double)end_deg,
+        start_deg, end_deg,
         handle, 1, 0);
 }

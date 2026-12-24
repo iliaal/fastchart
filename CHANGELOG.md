@@ -64,6 +64,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The documentation of gradient fill, drop shadow, bar width, line
   interpolation, log-axis ranges, bubble size and text annotation coordinates
   now matches what is drawn.
+- PieChart slices, nested rings, shadows and image-map hot-spots follow their
+  exact angles instead of whole degrees, so edges are no longer up to a degree
+  off, and the next slice no longer paints over one inside a single degree.
 
 ### Performance
 
