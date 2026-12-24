@@ -717,10 +717,20 @@ int fastchart_value_range_apply_override(const fastchart_obj *chart,
         if (k > 1.0 && isfinite(k)) step *= k;
         out->tick_step = step;
         out->n_ticks = 0;
-        for (double v = mn;
-             v <= mx + step * 0.5 && out->n_ticks < FASTCHART_MAX_TICKS;
-             v += step) {
+        /* The forced maximum need not lie on the interval grid. Never
+         * label a value beyond it at the clamped plot edge. Snap only
+         * the small overshoot caused by floating-point accumulation. */
+        for (double v = mn; out->n_ticks < FASTCHART_MAX_TICKS;) {
+            if (v > mx) {
+                if (v - mx > step * 1e-9) break;
+                v = mx;
+            }
             out->ticks[out->n_ticks++] = v;
+            if (v == mx) break;
+            double next = v + step;
+            /* At large offsets a small step can round back to v. */
+            if (next <= v) break;
+            v = next;
         }
         if (out->n_ticks < 2) {
             out->ticks[0] = mn;

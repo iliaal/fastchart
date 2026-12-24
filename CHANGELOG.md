@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Explicit `setYAxisRange()` intervals on shared numeric axes no longer
+  draw a tick beyond the resolved maximum at the clamped plot edge. A
+  rounding-sized overshoot snaps to the exact bound, and a step too small
+  to advance from the current value uses the existing endpoint fallback
+  rather than repeating the same tick.
+
 ## [1.9.1] - 2026-12-23
 
 ### Fixed
