@@ -46,10 +46,10 @@ var_dump(bar($chart, 500, 3000) === bar($chart, 500, 3000));
 
 /* Overflow controls: the synthesized side saturates instead of
  * wrapping, and matches the explicit spelling of the same window. */
-var_dump(bar($chart, null, PHP_INT_MAX) === bar($chart, PHP_INT_MAX - DAY, PHP_INT_MAX));
+var_dump(bar($chart, null, PHP_INT_MAX) === bar($chart, 1000, PHP_INT_MAX));
 var_dump(bar($chart, null, PHP_INT_MIN + 10) === bar($chart, PHP_INT_MIN, PHP_INT_MIN + 10));
 var_dump(bar($chart, PHP_INT_MAX, null) === bar($chart, PHP_INT_MAX - DAY, PHP_INT_MAX));
-var_dump(bar($chart, PHP_INT_MIN, null) === bar($chart, PHP_INT_MIN, PHP_INT_MIN + DAY));
+var_dump(bar($chart, PHP_INT_MIN, null) === bar($chart, PHP_INT_MIN, 2000));
 
 /* setTimeRange() still rejects a fully-specified reversed range. */
 try {

@@ -480,9 +480,12 @@ void fastchart_draw_series_legend(fastchart_target_t *t, fastchart_obj *chart,
                                   const fastchart_palette *pal,
                                   int n_series, const char *const *labels);
 
+/* False for a value the axis does not show. */
+bool fastchart_value_on_axis(double v, const fastchart_value_range *range);
+
 /* Draw any horizontal-line annotations stored on the chart. The
  * y-mapping uses the supplied value_range. Out-of-range
- * annotations are silently clamped to the plot bounds. */
+ * annotations are skipped. */
 void fastchart_draw_h_annotations(fastchart_target_t *t, fastchart_obj *chart,
                                   const fastchart_rect *plot,
                                   const fastchart_palette *pal,

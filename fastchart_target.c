@@ -730,8 +730,10 @@ static int fc_pin_canonical_path(const char *path, char *canonical)
     if (!fc_path_is_stream_path(path)) return 0;
     if (EG(exception)) return -1;
     const char *path_for_open = NULL;
+    /* Silence what @ silences. Fatal errors stay visible: a memory or time
+     * limit hit in a userland wrapper bails out past the restore below. */
     int er = EG(error_reporting);
-    EG(error_reporting) = 0;
+    EG(error_reporting) &= E_FATAL_ERRORS;
     php_stream_wrapper *wrapper = php_stream_locate_url_wrapper(
         path, &path_for_open, IGNORE_PATH);
     EG(error_reporting) = er;
@@ -1013,7 +1015,7 @@ static php_stream *fc_open_wrapped_source(const char *path, bool *handled)
 
     const char *path_for_open = NULL;
     int er = EG(error_reporting);
-    EG(error_reporting) = 0;
+    EG(error_reporting) &= E_FATAL_ERRORS;
     php_stream_wrapper *wrapper = php_stream_locate_url_wrapper(
         path, &path_for_open, IGNORE_PATH);
     EG(error_reporting) = er;
@@ -1059,13 +1061,13 @@ static php_stream *fc_open_wrapped_source(const char *path, bool *handled)
 
     if (PG(open_basedir) && *PG(open_basedir)) {
         int check_er = EG(error_reporting);
-        EG(error_reporting) = 0;
+        EG(error_reporting) &= E_FATAL_ERRORS;
         int denied = php_check_open_basedir_ex(path, 0) != 0;
         EG(error_reporting) = check_er;
         if (fc_resource_load_aborted() || denied) return NULL;
     }
     er = EG(error_reporting);
-    EG(error_reporting) = 0;
+    EG(error_reporting) &= E_FATAL_ERRORS;
     php_stream *stream = php_stream_open_wrapper((char *)path, "rb",
         IGNORE_PATH, NULL);
     EG(error_reporting) = er;
@@ -1663,7 +1665,7 @@ static int fastchart_load_source_image(const char *path,
     zend_string *raw;
     if (wrapped) {
         int er = EG(error_reporting);
-        EG(error_reporting) = 0;
+        EG(error_reporting) &= E_FATAL_ERRORS;
         raw = fc_stream_copy_and_close(stream, FC_IMAGE_MAX_BYTES + 1);
         EG(error_reporting) = er;
         if (fc_resource_load_aborted()) {

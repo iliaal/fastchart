@@ -2210,6 +2210,23 @@ static zval *find_annotations(fastchart_obj *chart)
     return list;
 }
 
+/* The value-to-pixel mappers clamp to the plot edge, so a reference value
+ * outside the axis has to be dropped before mapping. The slack keeps a
+ * value that equals an axis end up to rounding, so it is a few ulps: a
+ * fraction of the span reaches far past the end of a wide axis. A log
+ * axis takes it per end, or the top would swallow the low decades. */
+bool fastchart_value_on_axis(double v, const fastchart_value_range *range)
+{
+    if (!isfinite(v)) return false;
+    const double ulps = 4.0 * DBL_EPSILON;
+    if (range->log_scale) {
+        return v > 0.0 && v >= range->min * (1.0 - ulps)
+            && v <= range->max * (1.0 + ulps);
+    }
+    double slack = ulps * fmax(fabs(range->min), fabs(range->max));
+    return v >= range->min - slack && v <= range->max + slack;
+}
+
 void fastchart_draw_h_annotations(fastchart_target_t *t, fastchart_obj *chart,
                                   const fastchart_rect *plot,
                                   const fastchart_palette *pal,
@@ -2232,8 +2249,8 @@ void fastchart_draw_h_annotations(fastchart_target_t *t, fastchart_obj *chart,
         if (!value_zv || Z_TYPE_P(value_zv) != IS_DOUBLE) continue;
         double v = Z_DVAL_P(value_zv);
 
+        if (!fastchart_value_on_axis(v, yrange)) continue;
         int y = fastchart_y_to_pixel(v, yrange, plot);
-        if (y < plot->y0 || y > plot->y1) continue;
 
         int color = annotation_color(pal, t,
             zend_hash_str_find(Z_ARRVAL_P(entry), "color", 5));
@@ -2401,8 +2418,8 @@ void fastchart_draw_horizontal_bar_annotations(fastchart_target_t *t, fastchart_
 
         if (strcmp(Z_STRVAL_P(kind_zv), "h") == 0) {
             /* Value-axis annotation: vertical screen line at x=value. */
+            if (!fastchart_value_on_axis(v, xrange)) continue;
             int x = fastchart_x_to_pixel(v, xrange, plot);
-            if (x < plot->x0 || x > plot->x1) continue;
             fastchart_target_line(t, x, plot->y0 + 1, x, plot->y1 - 1,
                                   color, 1, FASTCHART_DASH_DASHED);
             if (label && font) {
@@ -2521,7 +2538,6 @@ void fastchart_draw_x_axis_time(fastchart_target_t *t, fastchart_obj *chart,
      * numeric auto-density path below in that case. */
     struct tm tm_buf;
     if (chart->date_axis_every > 0 && fc_gmtime((time_t)t_min, &tm_buf)) {
-        zend_long every = chart->date_axis_every;
         switch (chart->date_axis_unit) {
             case FASTCHART_DATE_DAY:
                 tm_buf.tm_hour = 0; tm_buf.tm_min = 0; tm_buf.tm_sec = 0;
@@ -2562,6 +2578,28 @@ void fastchart_draw_x_axis_time(fastchart_target_t *t, fastchart_obj *chart,
             cur = fc_timegm(&tm_buf);
         }
 
+        /* At most 64 ticks are drawn. Widen a stride that needs more, or
+         * the ticks stop early and the rest of the axis stays blank. Count
+         * calendar units: an average month length is off near a boundary. */
+        zend_long every = chart->date_axis_every;
+        double units = 0.0;
+        struct tm tm_end;
+        if (chart->date_axis_unit == FASTCHART_DATE_DAY
+                || chart->date_axis_unit == FASTCHART_DATE_WEEK) {
+            units = floor(((double)t_max - (double)cur) / 86400.0
+                / (chart->date_axis_unit == FASTCHART_DATE_WEEK ? 7.0 : 1.0));
+        } else if (!fc_gmtime((time_t)t_max, &tm_end)) {
+            units = HUGE_VAL;
+        } else {
+            double years = (double)tm_end.tm_year - (double)tm_buf.tm_year;
+            double months = years * 12.0 + (tm_end.tm_mon - tm_buf.tm_mon);
+            units = chart->date_axis_unit == FASTCHART_DATE_YEAR ? years
+                : chart->date_axis_unit == FASTCHART_DATE_QUARTER
+                    ? floor(months / 3.0) : months;
+        }
+        if (units >= 64.0 * (double)every) {
+            every *= (zend_long)fmin(units / (64.0 * (double)every), 1000.0) + 1;
+        }
         int n_emitted = 0;
         while (cur <= t_max && n_emitted < 64) {
             int x = fastchart_x_time_to_pixel(plot, (zend_long)cur, t_min, t_max);

@@ -48,6 +48,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `PolarChart::STYLE_ROSE` wedges follow fractional bearings instead of whole
   degrees, and sub-degree wedges are no longer lost. `BAR_RADIAL` tracks and
   other arcs just short of a full turn no longer vanish at small radii.
+- Data values above 1e12 are no longer dropped, or rejected with
+  `ValueError`, so market caps and national budgets render; the limit is now
+  1e15.
+- A reference line outside the axis (`addHorizontalLine()`, or an indicator
+  pane's `reference`) is no longer drawn at the plot edge with its label.
+- `GanttChart::setTimeRange()` no longer draws tasks, milestones or
+  dependency arrows outside the range at its edge.
+- `setDateAxisStride()` widens a stride that needs more than 64 ticks instead
+  of leaving the rest of the axis without labels.
+- A fatal error inside a userland stream wrapper during an image load is
+  reported instead of ending the request with no message.
+- Label formats with the `'` flag now throw `ValueError`; they were accepted
+  and then printed as the label text.
+- The documentation of gradient fill, drop shadow, bar width, line
+  interpolation, log-axis ranges, bubble size and text annotation coordinates
+  now matches what is drawn.
 - PieChart slices, nested rings, shadows and image-map hot-spots follow their
   exact angles instead of whole degrees, so edges are no longer up to a degree
   off, and the next slice no longer paints over one inside a single degree.

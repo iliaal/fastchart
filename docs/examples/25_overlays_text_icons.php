@@ -3,7 +3,7 @@
  *   - addOverlaySeries(type, values, opts)   : extra polyline / area
  *     traced on top of the main chart, with its own color/thickness
  *   - addTextAnnotation(text, x, y, color?)  : free-floating text at
- *     a chart-local coordinate (data X categorical index, data Y)
+ *     canvas pixel coordinates
  *   - addIconAt(x, y, path, w?, h?)          : overlay an external
  *     image at data coordinates. Useful for inline event markers,
  *     logos, or status icons.
@@ -43,7 +43,7 @@ $chart = (new FastChart\LineChart(720, 380))
     ->addOverlaySeries('line',
         [4500, 4500, 4500, 4500, 4500, 4500, 4500, 4500, 4500, 4500],
         ['color' => 0x9D9D9D, 'thickness' => 1])
-    ->addTextAnnotation('campaign launch', 3, 7000, 0xE34A6F)
+    ->addTextAnnotation('campaign launch', 230, 60, 0xE34A6F)
     ->setMarkerStyle(FastChart\Chart::MARKER_CIRCLE);
 
 if ($icon_path !== null) {

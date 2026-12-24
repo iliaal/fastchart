@@ -282,7 +282,8 @@ abstract class Chart
      * Radar/Polar::setSeries, Surface/Contour::setGrid,
      * Treemap/Waterfall/Heatmap/Sunburst/Sankey/etc.)
      * are best-effort: malformed entries are silently dropped
-     * (or turned into NaN) even when setStrict(true) is used.
+     * (or turned into NaN) even when setStrict(true) is used; this
+     * includes values above 1e15 where a setter caps magnitude.
      * See docs/README.md "Strict mode and best-effort parsing".
      *
      * Strict mode also applies at render time, on any chart type that
@@ -320,7 +321,7 @@ abstract class Chart
      * Forced ranges still go through "nice" tick rounding unless
      * `$interval` is supplied. If one forced endpoint conflicts with
      * the other endpoint after data-driven auto-ranging, rendering
-     * throws \ValueError.
+     * throws \ValueError. Ignored on a SCALE_LOG axis.
      */
     public function setYAxisRange(?float $min = null, ?float $max = null, ?float $interval = null): static {}
 
@@ -343,7 +344,8 @@ abstract class Chart
      *
      * Supported by AreaChart, BarChart, BoxPlot, BubbleChart,
      * LineChart, ScatterChart, StockChart, Waterfall, and ParetoChart;
-     * other chart types accept and silently ignore the call.
+     * other chart types accept and silently ignore the call. A line
+     * outside its axis range is not drawn.
      */
     public function addHorizontalLine(float $value, ?string $label = null, ?int $color = null): static {}
     public function addVerticalLine(float $position, ?string $label = null, ?int $color = null): static {}
@@ -486,7 +488,7 @@ abstract class Chart
      * data points with straight segments. `INTERP_SMOOTH` uses
      * Catmull-Rom spline interpolation for a curved through-the-
      * points appearance. Affects LineChart series, AreaChart top
-     * edges, and StockChart SMA overlays.
+     * edges, and addOverlaySeries() lines.
      */
     public function setLineInterpolation(int $mode): static {}
 
@@ -564,7 +566,7 @@ abstract class Chart
     /**
      * Bar fill width as a percent of the slot width (1..100).
      * 100 means bars touch each other; the GDChart default was 75.
-     * Affects BarChart and StockChart candle bodies.
+     * Affects BarChart only.
      */
     public function setBarWidth(int $percent): static {}
 
@@ -635,24 +637,24 @@ abstract class Chart
     public function setLineStyle(int $style): static {}
 
     /**
-     * Apply a linear gradient to filled shapes (bars, area fills,
-     * pie slices). `$from` is the color at the top (or left, for
+     * Apply a linear gradient to filled shapes (bars, area fills).
+     * `$from` is the color at the top (or left, for
      * horizontal); `$to` is at the bottom (or right). Pass -1 for
      * `$from` to disable gradient and revert to solid fills.
      *
-     * Supported by AreaChart, BarChart, ContourChart, PieChart, and
-     * SurfaceChart; other chart types silently ignore the call.
+     * Supported by AreaChart and BarChart (vertical and horizontal);
+     * other chart types silently ignore the call.
      */
     public function setGradientFill(int $from, int $to = -1, int $direction = Chart::GRADIENT_VERTICAL): static {}
 
     /**
-     * Add a drop shadow behind filled shapes and text. `$offsetX`
+     * Add a drop shadow behind filled shapes. `$offsetX`
      * and `$offsetY` are shadow displacement in pixels. `$color`
      * defaults to a 50% opacity black. Pass `setDropShadow(0, 0)`
      * to disable.
      *
-     * Supported by AreaChart, BarChart, ContourChart, PieChart, and
-     * SurfaceChart; other chart types silently ignore the call.
+     * Supported by BarChart (vertical and horizontal) and PieChart;
+     * other chart types silently ignore the call.
      */
     public function setDropShadow(int $offsetX, int $offsetY, ?int $color = null): static {}
 
@@ -1346,7 +1348,8 @@ final class RadarChart extends Chart
 
 /**
  * Bubble chart. Each point is `[x, y, size]`, optionally
- * `[x, y, size, color]`. Size is a positive radius in pixels.
+ * `[x, y, size, color]`. Bubble area is proportional to size, relative
+ * to the largest size in the chart.
   * @strict-properties
  */
 final class BubbleChart extends Chart
