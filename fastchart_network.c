@@ -59,17 +59,20 @@ static inline double fc_xs_unit(uint32_t *s)
     return (double)fc_xs_next(s) / (double)UINT32_MAX;
 }
 
-/* gcc 15+ can vectorize a running-sum loop, which
- * changes FMA association versus the scalar path's sequential
- * dxi += ux * force and makes layouts diverge. Keep that loop scalar.
- * GCC before 14 has no novector pragma; fc_net_row_stream unrolls its
- * two-pair update there so SLP packing cannot break FMA parity. */
+/* The two pair updates of a packed step must round like the scalar loop's.
+ * gcc fuses multiply-add after vectorizing: if it packs the two updates, each
+ * product feeds both a vector store and the scalar running sum, and neither is
+ * fused. The empty asm keeps the updates apart. clang fuses in the front end,
+ * so packing cannot change its rounding; its loop only stays unvectorized. */
 #if defined(__clang__)
 #  define FC_NET_NOVECTOR_LOOP _Pragma("clang loop vectorize(disable) interleave(disable)")
-#elif defined(__GNUC__) && __GNUC__ >= 14
-#  define FC_NET_NOVECTOR_LOOP _Pragma("GCC novector")
 #else
 #  define FC_NET_NOVECTOR_LOOP
+#endif
+#if defined(__GNUC__) && !defined(__clang__)
+#  define FC_NET_PAIR_BARRIER() __asm__ __volatile__("" : : : "memory")
+#else
+#  define FC_NET_PAIR_BARRIER() ((void)0)
 #endif
 
 #ifdef FC_NET_PACKED
@@ -122,29 +125,14 @@ static bool fc_net_row_stream(const double *px, const double *py,
 		vst1q_f64(uxb, vdivq_f64(vld1q_f64(rxb), d));
 		vst1q_f64(uyb, vdivq_f64(vld1q_f64(ryb), d));
 #endif
-#if defined(__GNUC__) && !defined(__clang__) && __GNUC__ < 14
-		/* GCC < 14 lacks #pragma GCC novector and will SLP-pack a 2-iter loop
-		 * into vmulpd, breaking FMA contraction parity with the scalar loop
-		 * (seen on GCC 12 -march=x86-64-v3). Keep both steps unrolled. */
-		{
-			double force = fb[0], ux = uxb[0], uy = uyb[0];
-			dxi += ux * force; dyi += uy * force;
-			dx[j] -= ux * force; dy[j] -= uy * force;
-		}
-		{
-			double force = fb[1], ux = uxb[1], uy = uyb[1];
-			dxi += ux * force; dyi += uy * force;
-			dx[j + 1] -= ux * force; dy[j + 1] -= uy * force;
-		}
-#else
 		FC_NET_NOVECTOR_LOOP
 		for (int u = 0; u < 2; u++) {
 			double force = fb[u];
 			double ux = uxb[u], uy = uyb[u];
 			dxi += ux * force; dyi += uy * force;
 			dx[j + u] -= ux * force; dy[j + u] -= uy * force;
+			FC_NET_PAIR_BARRIER();
 		}
-#endif
 	}
 	for (; t < m; t++) {
 		int j = i + 1 + t;
