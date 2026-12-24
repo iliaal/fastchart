@@ -55,6 +55,10 @@ foreach ([
     $actual = ticks(clone $line, 'Y', $min, $max, $step);
     echo $name, ': ', $actual === $expected ? 'OK' : implode(',', $actual), "\n";
 }
+
+$actual = ticks(clone $line, 'Y', 65000, 65000.06, 0.01);
+echo 'narrow range at large offset: ',
+    count($actual) === 7 && end($actual) === 65000.06 ? 'OK' : implode(',', $actual), "\n";
 ?>
 --EXPECT--
 Line: OK
@@ -75,3 +79,4 @@ exact: OK
 stride: OK
 fractional: OK
 small step near large offset: OK
+narrow range at large offset: OK

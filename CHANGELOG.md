@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rounding-sized overshoot snaps to the exact bound, and a step too small
   to advance from the current value uses the existing endpoint fallback
   rather than repeating the same tick.
+- `setYAxisRange()` no longer drops the maximum's tick on narrow ranges
+  far from zero, such as 65000 to 65000.06, with or without an explicit
+  interval. A range of exactly 15 intervals no longer doubles the step
+  because of rounding.
 
 ## [1.9.1] - 2026-12-23
 

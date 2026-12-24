@@ -685,6 +685,14 @@ void fastchart_value_range_compute(double dmin, double dmax,
     }
 }
 
+/* Rounding in accumulated ticks scales with the magnitude of the bounds,
+ * not only with the step. */
+static double fastchart_tick_snap_tolerance(double step, double mn, double mx)
+{
+    double ulps = 16.0 * DBL_EPSILON * fmax(fabs(mn), fabs(mx));
+    return fmin(fmax(step * 1e-9, ulps), step * 0.25);
+}
+
 int fastchart_value_range_apply_override(const fastchart_obj *chart,
                                          fastchart_value_range *out)
 {
@@ -713,8 +721,12 @@ int fastchart_value_range_apply_override(const fastchart_obj *chart,
 				FASTCHART_MAX_TICKS, out);
 			return 0;
 		}
-        double k = ceil(span / (step * (double)(FASTCHART_MAX_TICKS - 1)));
-        if (k > 1.0 && isfinite(k)) step *= k;
+        double snap = fastchart_tick_snap_tolerance(step, mn, mx);
+        double k = ceil((span - snap) / (step * (double)(FASTCHART_MAX_TICKS - 1)));
+        if (k > 1.0 && isfinite(k)) {
+            step *= k;
+            snap = fastchart_tick_snap_tolerance(step, mn, mx);
+        }
         out->tick_step = step;
         out->n_ticks = 0;
         /* The forced maximum need not lie on the interval grid. Never
@@ -722,7 +734,7 @@ int fastchart_value_range_apply_override(const fastchart_obj *chart,
          * the small overshoot caused by floating-point accumulation. */
         for (double v = mn; out->n_ticks < FASTCHART_MAX_TICKS;) {
             if (v > mx) {
-                if (v - mx > step * 1e-9) break;
+                if (v - mx > snap) break;
                 v = mx;
             }
             out->ticks[out->n_ticks++] = v;
@@ -745,12 +757,12 @@ int fastchart_value_range_apply_override(const fastchart_obj *chart,
          * wrong label (e.g. "0" rendered at 0.3's position). */
         fastchart_value_range tmp;
         fastchart_value_range_compute(mn, mx, 6, &tmp);
-        double eps = tmp.tick_step * 1e-9;
+        double eps = fastchart_tick_snap_tolerance(tmp.tick_step, mn, mx);
         out->tick_step = tmp.tick_step;
         out->n_ticks = 0;
         for (int i = 0; i < tmp.n_ticks; i++) {
             if (tmp.ticks[i] >= mn - eps && tmp.ticks[i] <= mx + eps) {
-                out->ticks[out->n_ticks++] = tmp.ticks[i];
+                out->ticks[out->n_ticks++] = fmin(fmax(tmp.ticks[i], mn), mx);
             }
         }
         if (out->n_ticks < 2) {
