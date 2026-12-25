@@ -4425,6 +4425,8 @@ ZEND_METHOD(FastChart_ScatterChart, setPoints)
 
     self->points = ecalloc((size_t)total_pts, sizeof(fastchart_scatter_point));
     int slot = 0;
+    /* Counts skipped points too: setErrorBars() is parallel to the input. */
+    int pos = 0;
 
     if (is_multi) {
         zval *series_zv;
@@ -4445,6 +4447,7 @@ ZEND_METHOD(FastChart_ScatterChart, setPoints)
             zval *pair;
             ZEND_HASH_FOREACH_VAL(Z_ARRVAL_P(dk), pair) {
                 if (slot >= total_pts) break;
+                self->points[slot].index = pos++;
                 if (fastchart_parse_scatter_point(pair, &self->points[slot], s) == 0) slot++;
             } ZEND_HASH_FOREACH_END();
             s++;
@@ -4454,6 +4457,7 @@ ZEND_METHOD(FastChart_ScatterChart, setPoints)
         zval *pair;
         ZEND_HASH_FOREACH_VAL(ht, pair) {
             if (slot >= total_pts) break;
+            self->points[slot].index = pos++;
             if (fastchart_parse_scatter_point(pair, &self->points[slot], 0) == 0) slot++;
         } ZEND_HASH_FOREACH_END();
         self->n_series = 1;
@@ -6090,6 +6094,7 @@ static void fastchart_parse_pie_slices(HashTable *ht,
     if (n == 0) return;
 
     fastchart_pie_slice *slices = ecalloc((size_t)n, sizeof(fastchart_pie_slice));
+    int pos = -1;    /* counts skipped entries too */
     double total = 0.0;
     int slot = 0;
 
@@ -6117,6 +6122,7 @@ static void fastchart_parse_pie_slices(HashTable *ht,
             if (v) ZVAL_DEREF(v);
             (void)h;
             if (slot >= n) break;
+            pos++;
             double d;
             if (fastchart_zval_to_double(v, &d) != 0) continue;
             if (d <= 0.0 || !isfinite(d)) continue;
@@ -6128,6 +6134,7 @@ static void fastchart_parse_pie_slices(HashTable *ht,
             } else {
                 slices[slot].idx_label[0] = '\0';
             }
+            slices[slot].index = pos;
             slices[slot].value = d;
             slices[slot].color_rgb = -1;
             total += d;
@@ -6137,6 +6144,7 @@ static void fastchart_parse_pie_slices(HashTable *ht,
         zval *entry;
         ZEND_HASH_FOREACH_VAL(ht, entry) {
             if (slot >= n) break;
+            pos++;
             if (entry) ZVAL_DEREF(entry);
             if (Z_TYPE_P(entry) != IS_ARRAY) continue;
             zval *value_zv = zend_hash_str_find(Z_ARRVAL_P(entry),
@@ -6156,6 +6164,7 @@ static void fastchart_parse_pie_slices(HashTable *ht,
             } else {
                 slices[slot].idx_label[0] = '\0';
             }
+            slices[slot].index = pos;
             slices[slot].value = d;
             slices[slot].color_rgb = -1;
             slices[slot].color_rgb = fastchart_extract_optional_rgb(Z_ARRVAL_P(entry),
@@ -8911,10 +8920,14 @@ ZEND_METHOD(FastChart_GanttChart, setTasks)
     if (n == 0) RETURN_ZVAL(ZEND_THIS, 1, 0);
     self->tasks = ecalloc((size_t)n, sizeof(fastchart_gantt_task));
     int slot = 0;
+    /* setTasks() position -> kept slot, -1 for a skipped entry. */
+    int slot_of[FASTCHART_MAX_GANTT_TASKS];
+    int pos = -1;
 
     zval *t;
     ZEND_HASH_FOREACH_VAL(ht, t) {
         if (slot >= n) break;
+        slot_of[++pos] = -1;
         if (t) ZVAL_DEREF(t);
         if (Z_TYPE_P(t) != IS_ARRAY) continue;
         HashTable *th = Z_ARRVAL_P(t);
@@ -8967,7 +8980,7 @@ ZEND_METHOD(FastChart_GanttChart, setTasks)
                     if (Z_TYPE_P(dv) == IS_LONG) {
                         /* Check before narrowing: wrapped dependency indices can name the wrong task. */
                         zend_long dep = Z_LVAL_P(dv);
-                        if (dep >= 0 && dep <= INT_MAX) {
+                        if (dep >= 0 && dep < n) {
                             out->deps[k++] = (int)dep;
                         }
                     }
@@ -8976,9 +8989,17 @@ ZEND_METHOD(FastChart_GanttChart, setTasks)
                 if (k == 0) { efree(out->deps); out->deps = NULL; }
             }
         }
+        slot_of[pos] = slot;
         slot++;
     } ZEND_HASH_FOREACH_END();
     self->task_count = slot;
+    /* A dependency can name a later task, so map positions to slots once
+     * every slot is known. The renderer skips -1. */
+    for (int i = 0; i < slot; i++) {
+        for (int d = 0; d < self->tasks[i].n_deps; d++) {
+            self->tasks[i].deps[d] = slot_of[self->tasks[i].deps[d]];
+        }
+    }
     if (slot == 0) {
         efree(self->tasks);
         self->tasks = NULL;
@@ -9328,9 +9349,11 @@ ZEND_METHOD(FastChart_BoxPlot, setBoxes)
     self->entries = ecalloc((size_t)n, sizeof(fastchart_boxplot_entry));
     int slot = 0;
 
+    int pos = -1;    /* counts skipped entries too */
     zval *entry;
     ZEND_HASH_FOREACH_VAL(ht, entry) {
         if (slot >= n) break;
+        pos++;
         if (entry) ZVAL_DEREF(entry);
         if (Z_TYPE_P(entry) != IS_ARRAY) continue;
         HashTable *eh = Z_ARRVAL_P(entry);
@@ -9338,6 +9361,7 @@ ZEND_METHOD(FastChart_BoxPlot, setBoxes)
         out->label = NULL;
         out->outliers = NULL;
         out->outlier_count = 0;
+        out->index = pos;
 
         double sv[5];
         bool dict_shape;
@@ -12794,9 +12818,11 @@ ZEND_METHOD(FastChart_VennDiagram, setSets)
 
     HashTable *ht = Z_ARRVAL_P(sets);
     int kept = 0;
+    int pos = -1;    /* counts skipped entries too */
     zval *entry;
     ZEND_HASH_FOREACH_VAL(ht, entry) {
         if (kept >= 3) break;
+        pos++;
         if (entry) ZVAL_DEREF(entry);
         if (Z_TYPE_P(entry) != IS_ARRAY) continue;
         HashTable *eht = Z_ARRVAL_P(entry);
@@ -12804,6 +12830,7 @@ ZEND_METHOD(FastChart_VennDiagram, setSets)
             zend_hash_str_find(eht, "label", sizeof("label") - 1));
         self->sets[kept].label = lbl ? estrdup(lbl) : NULL;
         self->sets[kept].color_rgb = fastchart_extract_optional_rgb(eht, "color", sizeof("color") - 1);
+        self->sets[kept].index = pos;
         double sz = 1.0;
         zval *zs = zend_hash_str_find(eht, "size", sizeof("size") - 1);
         if (zs && fastchart_zval_to_double(zs, &sz) == 0 && isfinite(sz) &&
@@ -12816,6 +12843,15 @@ ZEND_METHOD(FastChart_VennDiagram, setSets)
     } ZEND_HASH_FOREACH_END();
     self->set_count = kept;
     RETURN_ZVAL(ZEND_THIS, 1, 0);
+}
+
+/* Kept slot of the set at `position` in the setSets() array, or -1. */
+static int fastchart_venn_set_slot(const fastchart_venn_obj *self, zend_long position)
+{
+    for (int i = 0; i < self->set_count; i++) {
+        if (self->sets[i].index == position) return i;
+    }
+    return -1;
 }
 
 ZEND_METHOD(FastChart_VennDiagram, setIntersections)
@@ -12847,10 +12883,9 @@ ZEND_METHOD(FastChart_VennDiagram, setIntersections)
         if (za) ZVAL_DEREF(za);
         if (zb) ZVAL_DEREF(zb);
         if (!za || !zb || Z_TYPE_P(za) != IS_LONG || Z_TYPE_P(zb) != IS_LONG) continue;
-        zend_long a = Z_LVAL_P(za), b = Z_LVAL_P(zb);
-        if (a < 0 || a >= self->set_count || b < 0 || b >= self->set_count || a == b) {
-            continue;
-        }
+        int a = fastchart_venn_set_slot(self, Z_LVAL_P(za));
+        int b = fastchart_venn_set_slot(self, Z_LVAL_P(zb));
+        if (a < 0 || b < 0 || a == b) continue;
         double sz;
         if (fastchart_zval_to_double(zsz, &sz) != 0 || !isfinite(sz) || sz < 0 ||
             sz > FASTCHART_MAX_DATA_MAG) {
@@ -12858,7 +12893,7 @@ ZEND_METHOD(FastChart_VennDiagram, setIntersections)
         }
         /* Canonicalize the unordered pair and replace any duplicate so a
          * later entry wins rather than both being stored. */
-        if (a > b) { zend_long tmp = a; a = b; b = tmp; }
+        if (a > b) { int tmp = a; a = b; b = tmp; }
         /* A pair's overlap cannot exceed the smaller set: the lens area is
          * bounded by the smaller circle's area. Drop geometrically
          * impossible overlaps rather than letting the distance solver
@@ -12870,7 +12905,7 @@ ZEND_METHOD(FastChart_VennDiagram, setIntersections)
         }
         int slot = -1;
         for (int k = 0; k < kept; k++) {
-            if (self->inters[k].a == (int)a && self->inters[k].b == (int)b) { slot = k; break; }
+            if (self->inters[k].a == a && self->inters[k].b == b) { slot = k; break; }
         }
         if (slot < 0) {
             /* New pair: only three are possible for three sets. Keep
@@ -12880,8 +12915,8 @@ ZEND_METHOD(FastChart_VennDiagram, setIntersections)
             if (kept >= 3) continue;
             slot = kept++;
         }
-        self->inters[slot].a = (int)a;
-        self->inters[slot].b = (int)b;
+        self->inters[slot].a = a;
+        self->inters[slot].b = b;
         self->inters[slot].size = sz;
     } ZEND_HASH_FOREACH_END();
     self->inter_count = kept;

@@ -123,14 +123,14 @@ int fastchart_pie_render_to_target(fastchart_pie_obj *self, fastchart_target_t *
     int n_slices = self->slice_count;
     double total = self->total;
     /* setExplode keys and setImageMap entries are documented as
-     * setSlices()-index-aligned. "Other" aggregation compacts the drawn
-     * slices, so each drawn slot carries its original setSlices() index
-     * here; the synthesized Other bucket gets -1 (no explode offset, no
-     * image-map hot-spot). */
+     * setSlices()-index-aligned. Skipped entries and "Other" aggregation
+     * compact the drawn slices, so each drawn slot carries its original
+     * setSlices() index here; the synthesized Other bucket gets -1 (no
+     * explode offset, no image-map hot-spot). */
     int orig_idx[FASTCHART_MAX_SLICES];
     for (int i = 0; i < n_slices; i++) {
         slices[i] = self->slices[i];
-        orig_idx[i] = i;
+        orig_idx[i] = slices[i].index;
     }
 
     if (self->pie_other_threshold > 0.0 && total > 0.0 && n_slices > 1) {

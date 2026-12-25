@@ -1052,6 +1052,11 @@ larger than a setter's documented cap throws `ValueError` regardless
 of strict mode, instead of being truncated to the cap and rendering
 as if it were complete.
 
+A skipped slice, point, box, task or Venn set still counts as a
+position. `PieChart::setExplode()` keys, pie image-map entries,
+`ScatterChart::setErrorBars()`, `BoxPlot` category labels, Gantt
+`depends` and Venn `sets` refer to the array you passed.
+
 This is deliberate: Gantt task lists and Sankey flows are often
 assembled from mixed sources, and dropping one bad row is usually
 better than aborting the render. Tests such as
