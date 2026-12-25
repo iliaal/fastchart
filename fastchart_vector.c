@@ -14,6 +14,7 @@
 #include "config.h"
 #endif
 
+#include <limits.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -72,12 +73,6 @@ int fastchart_vector_render_to_target(fastchart_vector_obj *self, fastchart_targ
     fastchart_value_range_compute(xmin, xmax, 5, &xr);
     fastchart_value_range_compute(ymin, ymax, 5, &yr);
 
-    fastchart_rect plot;
-    fastchart_compute_layout((fastchart_obj *)self, t, 1, 1, NULL, 0, &plot);
-
-    fastchart_target_rect(t, plot.x0, plot.y0,
-                          plot.x1 - plot.x0 + 1, plot.y1 - plot.y0 + 1,
-                          pal.plot_bg, 1, 0);
     /* Tick labels use the AXIS font role (setAxisFont), matching the shared
      * axis renderer, and are suppressed in thumbnail mode like every other
      * chart. VectorChart hand-rolls its axis so it must honor both here. */
@@ -87,48 +82,26 @@ int fastchart_vector_render_to_target(fastchart_vector_obj *self, fastchart_targ
     const char *font = fastchart_resolve_font((fastchart_obj *)self, FC_FONT_AXIS);
     double size = fastchart_resolve_font_size(
         (fastchart_obj *)self, FC_FONT_AXIS, base_size);
+
+    /* Format the Y labels first: the layout widens the left margin when
+     * one needs more room than the default reservation. */
+    char *y_labels[FASTCHART_MAX_TICKS] = {0};
+    int n_y_labels = y_vis && font && draw_labels ? yr.n_ticks : 0;
+    for (int i = 0; i < n_y_labels; i++) {
+        y_labels[i] = fastchart_format_axis_label(
+            t, (fastchart_obj *)self, self->y_axis_label_format,
+            yr.ticks[i], &yr);
+    }
+    fastchart_rect plot;
+    fastchart_compute_layout((fastchart_obj *)self, t, 1, 1,
+                             (const char *const *)y_labels, n_y_labels, &plot);
+
+    fastchart_target_rect(t, plot.x0, plot.y0,
+                          plot.x1 - plot.x0 + 1, plot.y1 - plot.y0 + 1,
+                          pal.plot_bg, 1, 0);
     int label_color = self->axis_label_color >= 0
         ? fastchart_target_color_rgb(t, (int)self->axis_label_color)
         : pal.text;
-
-    /* Light grid. Each axis's gridlines + labels are gated on its
-     * visibility flag, matching the shared axis drawers (setXAxisVisible /
-     * setYAxisVisible suppress the whole axis, gridlines included). */
-    if (y_vis) {
-        for (int i = 0; i < yr.n_ticks; i++) {
-			double frac = fastchart_normalize_finite(yr.ticks[i], yr.min,
-				yr.max);
-            int y = plot.y1 - (int)(frac * (plot.y1 - plot.y0));
-            fastchart_target_line(t, plot.x0, y, plot.x1, y,
-                                  pal.grid, 1, FASTCHART_DASH_SOLID);
-            if (font && draw_labels) {
-                char buf[24];
-                snprintf(buf, sizeof(buf), "%g", yr.ticks[i]);
-                fastchart_text_draw(t, font, size, label_color,
-                                    plot.x0 - 6, y + (int)(size * 0.4),
-                                    FASTCHART_ALIGN_RIGHT, buf, NULL, 0);
-            }
-        }
-    }
-    if (x_vis) {
-        for (int i = 0; i < xr.n_ticks; i++) {
-			double frac = fastchart_normalize_finite(xr.ticks[i], xr.min,
-				xr.max);
-            int x = plot.x0 + (int)(frac * (plot.x1 - plot.x0));
-            fastchart_target_line(t, x, plot.y0, x, plot.y1,
-                                  pal.grid, 1, FASTCHART_DASH_SOLID);
-            if (font && draw_labels) {
-                char buf[24];
-                snprintf(buf, sizeof(buf), "%g", xr.ticks[i]);
-                fastchart_text_draw(t, font, size, label_color,
-                                    x, plot.y1 + (int)(size * 1.4),
-                                    FASTCHART_ALIGN_CENTER, buf, NULL, 0);
-            }
-        }
-    }
-    fastchart_target_rect(t, plot.x0, plot.y0,
-                          plot.x1 - plot.x0 + 1, plot.y1 - plot.y0 + 1,
-                          pal.border, 0, 1);
 
     /* Max arrow length: cap at the smaller plot-axis tick spacing
      * so dense fields don't overlap. */
@@ -138,17 +111,63 @@ int fastchart_vector_render_to_target(fastchart_vector_obj *self, fastchart_targ
     if (cap_px < 8) cap_px = 8;
     double mag_max = self->mag_max > 0 ? self->mag_max : 1.0;
 
-    /* Inset the anchor-placement rect by cap_px on each side so an
-     * arrow at the extreme data corner pointing outward still fits
-     * inside the plot frame. The grid lines + axis ticks computed
-     * above still use the full plot rect (they mark data range, not
-     * arrow positions). */
-    int anchor_x0 = plot.x0 + (int)cap_px;
-    int anchor_x1 = plot.x1 - (int)cap_px;
-    int anchor_y0 = plot.y0 + (int)cap_px;
-    int anchor_y1 = plot.y1 - (int)cap_px;
-    if (anchor_x1 <= anchor_x0) { anchor_x0 = plot.x0; anchor_x1 = plot.x1; }
-    if (anchor_y1 <= anchor_y0) { anchor_y0 = plot.y0; anchor_y1 = plot.y1; }
+    /* Inset the data area by cap_px on each side so an arrow at the
+     * extreme data corner pointing outward still fits inside the plot
+     * frame. Ticks and arrows share this mapping. */
+    int inset = (int)cap_px;
+    fastchart_rect field = plot;
+    if (plot.x1 - plot.x0 > 2 * inset) { field.x0 += inset; field.x1 -= inset; }
+    if (plot.y1 - plot.y0 > 2 * inset) { field.y0 += inset; field.y1 -= inset; }
+
+    /* Light grid. Each axis's gridlines + labels are gated on its
+     * visibility flag, matching the shared axis drawers (setXAxisVisible /
+     * setYAxisVisible suppress the whole axis, gridlines included). */
+    if (y_vis) {
+        for (int i = 0; i < yr.n_ticks; i++) {
+            int y = fastchart_y_to_pixel(yr.ticks[i], &yr, &field);
+            fastchart_target_line(t, plot.x0, y, plot.x1, y,
+                                  pal.grid, 1, FASTCHART_DASH_SOLID);
+            if (i < n_y_labels && y_labels[i]) {
+                fastchart_text_draw(t, font, size, label_color,
+                                    plot.x0 - 6, y + (int)(size * 0.4),
+                                    FASTCHART_ALIGN_RIGHT, y_labels[i], NULL, 0);
+                efree(y_labels[i]);
+            }
+        }
+    }
+    if (x_vis) {
+        char *x_labels[FASTCHART_MAX_TICKS] = {0};
+        int widest = 0;
+        for (int i = 0; font && draw_labels && i < xr.n_ticks; i++) {
+            int w = 0;
+            x_labels[i] = fastchart_format_axis_label(
+                t, (fastchart_obj *)self, self->x_axis_label_format,
+                xr.ticks[i], &xr);
+            if (x_labels[i] && fastchart_text_measure(
+                    t, font, size, x_labels[i], &w, NULL, NULL, 0) == 0
+                && w > widest) {
+                widest = w;
+            }
+        }
+        /* Skip labels that would run into the previous one. */
+        int next_x = INT_MIN;
+        for (int i = 0; i < xr.n_ticks; i++) {
+            int x = fastchart_x_to_pixel(xr.ticks[i], &xr, &field);
+            fastchart_target_line(t, x, plot.y0, x, plot.y1,
+                                  pal.grid, 1, FASTCHART_DASH_SOLID);
+            if (!x_labels[i]) continue;
+            if (x >= next_x) {
+                fastchart_text_draw(t, font, size, label_color,
+                                    x, plot.y1 + (int)(size * 1.4),
+                                    FASTCHART_ALIGN_CENTER, x_labels[i], NULL, 0);
+                next_x = x + widest;
+            }
+            efree(x_labels[i]);
+        }
+    }
+    fastchart_target_rect(t, plot.x0, plot.y0,
+                          plot.x1 - plot.x0 + 1, plot.y1 - plot.y0 + 1,
+                          pal.border, 0, 1);
 
     int have_ramp = (self->color_low_rgb >= 0 && self->color_high_rgb >= 0);
     int lr = 0, lg = 0, lb = 0, hr = 0, hg = 0, hb = 0;
@@ -168,21 +187,8 @@ int fastchart_vector_render_to_target(fastchart_vector_obj *self, fastchart_targ
         double scale = mag_max > 0 ? mag / mag_max : 0.0;
         double len = scale * cap_px;
         if (len < 1.5) continue;
-        /* Anchor arrows against the displayed (nice) axis range so they
-         * line up with the grid ticks and labels, not the raw data
-         * min/max. */
-		double axu = fastchart_normalize_finite(self->vectors[i].x,
-			xr.min, xr.max);
-		double ayu = fastchart_normalize_finite(self->vectors[i].y,
-			yr.min, yr.max);
-        /* A finite-but-extreme coordinate can land far outside a small
-         * fallback axis range, so axu/ayu overflow the pixel span and
-         * the (int) cast is UB. Drop NaN/Inf, clamp the rest to [0,1]. */
-        if (!isfinite(axu) || !isfinite(ayu)) continue;
-        if (axu < 0.0) axu = 0.0; else if (axu > 1.0) axu = 1.0;
-        if (ayu < 0.0) ayu = 0.0; else if (ayu > 1.0) ayu = 1.0;
-        int ax = anchor_x0 + (int)(axu * (anchor_x1 - anchor_x0));
-        int ay = anchor_y1 - (int)(ayu * (anchor_y1 - anchor_y0));
+        int ax = fastchart_x_to_pixel(self->vectors[i].x, &xr, &field);
+        int ay = fastchart_y_to_pixel(self->vectors[i].y, &yr, &field);
         double ang = atan2(self->vectors[i].dy, self->vectors[i].dx);
         int tx = ax + (int)(cos(ang) * len);
         int ty = ay - (int)(sin(ang) * len);  /* screen-Y is inverted */

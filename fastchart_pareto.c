@@ -92,7 +92,11 @@ int fastchart_pareto_render_to_target(fastchart_pareto_obj *self, fastchart_targ
 			&yr) != 0) {
 		return -1;
 	}
-    double y_axis_max = yr.max > 0 ? yr.max : y_max;
+    /* A forced minimum doesn't move the baseline: label from zero. */
+    if (yr.min != 0.0) {
+        fastchart_value_range_set_bounds((fastchart_obj *)self, 0.0,
+                                         yr.max > 0 ? yr.max : y_max, &yr);
+    }
 
     int top_pad = 16;
     int title_h = 0;
@@ -118,15 +122,12 @@ int fastchart_pareto_render_to_target(fastchart_pareto_obj *self, fastchart_targ
         return -1;
     }
     fastchart_rect ann_plot = { plot_x0, plot_y0, plot_x1, plot_y1 };
-    fastchart_value_range ann_range = yr;
-    ann_range.min = 0.0;
-    ann_range.max = y_axis_max;
 
     fastchart_target_rect(t, plot_x0, plot_y0,
                           plot_x1 - plot_x0 + 1, plot_y1 - plot_y0 + 1,
                           pal.plot_bg, 1, 0);
     fastchart_draw_plot_bands(t, (fastchart_obj *)self, &ann_plot,
-                              &ann_range, &pal);
+                              &yr, &pal);
     fastchart_draw_v_plot_bands_categorical(t, (fastchart_obj *)self,
                                             &ann_plot, self->bar_count, &pal);
 
@@ -140,14 +141,14 @@ int fastchart_pareto_render_to_target(fastchart_pareto_obj *self, fastchart_targ
         : pal.text;
     const char *fmt = self->value_label_format
         ? ZSTR_VAL(self->value_label_format) : "%.0f";
-    for (int k = 0; self->y_axis_visible && k <= 5; k++) {
-        /* Keep the intermediate bounded by the finite axis maximum. */
-        double v = y_axis_max * ((double)k / 5.0);
-        int y = plot_y1 - (int)((double)k / 5.0 * (plot_y1 - plot_y0));
+    const zend_string *tick_fmt = self->y_axis_label_format
+        ? self->y_axis_label_format : self->value_label_format;
+    for (int k = 0; self->y_axis_visible && k < yr.n_ticks; k++) {
+        int y = fastchart_y_to_pixel(yr.ticks[k], &yr, &ann_plot);
         fastchart_target_line(t, plot_x0, y, plot_x1, y,
                               pal.grid, 1, FASTCHART_DASH_SOLID);
-        char *buf = font ? fastchart_format_tick_label(
-            t, (fastchart_obj *)self, fmt, v) : NULL;
+        char *buf = font ? fastchart_format_axis_label(
+            t, (fastchart_obj *)self, tick_fmt, yr.ticks[k], &yr) : NULL;
         if (buf) {
             fastchart_text_draw(t, font, size, label_color,
                                 plot_x0 - 6, y + (int)(size * 0.4),
@@ -180,11 +181,8 @@ int fastchart_pareto_render_to_target(fastchart_pareto_obj *self, fastchart_targ
         int bx, right;
         pareto_bar_bounds(plot_x0, plot_x1, i, self->bar_count, &bx, &right);
         int bar_w = right - bx;
-        double frac = self->bars[i].value / y_axis_max;
-        if (frac < 0) frac = 0;
-        if (frac > 1) frac = 1;
-        int bh = (int)(frac * (plot_y1 - plot_y0));
-        int by = plot_y1 - bh;
+        int by = fastchart_y_to_pixel(self->bars[i].value, &yr, &ann_plot);
+        int bh = plot_y1 - by;
         int color = self->bars[i].color_rgb >= 0
             ? fastchart_target_color_rgb(t, self->bars[i].color_rgb)
             : pal.series[i % FASTCHART_PALETTE_SERIES_N];
@@ -242,12 +240,9 @@ int fastchart_pareto_render_to_target(fastchart_pareto_obj *self, fastchart_targ
                             ZSTR_VAL(self->title), NULL, 0);
     }
 
-    /* Threshold lines (addHorizontalLine) map onto the left value axis,
-     * which is a plain 0-based linear scale [0, y_axis_max]. The bars
-     * above use the same mapping, so build a matching range rather than
-     * the niced `yr` (whose min may not be 0). */
+    /* Threshold lines (addHorizontalLine) map onto the left value axis. */
     fastchart_draw_h_annotations(t, (fastchart_obj *)self, &ann_plot, &pal,
-                                 &ann_range);
+                                 &yr);
     fastchart_draw_v_annotations_categorical(t, (fastchart_obj *)self,
                                              &ann_plot, &pal, self->bar_count);
 

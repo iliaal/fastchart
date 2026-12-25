@@ -614,6 +614,13 @@ static void fastchart_value_range_compute_indexed(double dmin, double dmax,
 	}
 }
 
+/* Rounding can leave an accumulated zero tick at -5.55e-17, for example,
+ * which prints as "-0.0". */
+static inline double fastchart_snap_zero_tick(double v, double step)
+{
+    return fabs(v) < step * 1e-9 ? 0.0 : v;
+}
+
 void fastchart_value_range_compute(double dmin, double dmax,
                                    int target_ticks,
                                    fastchart_value_range *out)
@@ -676,7 +683,7 @@ void fastchart_value_range_compute(double dmin, double dmax,
     for (double v = nice_min;
          v <= nice_max + step * 0.5 && out->n_ticks < FASTCHART_MAX_TICKS;
          v += step) {
-        out->ticks[out->n_ticks++] = v;
+        out->ticks[out->n_ticks++] = fastchart_snap_zero_tick(v, step);
     }
     if (out->n_ticks < 2) {
         out->ticks[0] = nice_min;
@@ -693,21 +700,10 @@ static double fastchart_tick_snap_tolerance(double step, double mn, double mx)
     return fmin(fmax(step * 1e-9, ulps), step * 0.25);
 }
 
-int fastchart_value_range_apply_override(const fastchart_obj *chart,
-                                         fastchart_value_range *out)
+void fastchart_value_range_set_bounds(const fastchart_obj *chart,
+                                      double mn, double mx,
+                                      fastchart_value_range *out)
 {
-	if (!chart->has_y_min && !chart->has_y_max && !chart->has_y_interval)
-		return 0;
-	if (out->log_scale) return 0;  /* log-scale ignores forced bounds */
-
-    double mn = chart->has_y_min ? chart->y_min : out->min;
-    double mx = chart->has_y_max ? chart->y_max : out->max;
-	if (mx <= mn) {
-		zend_value_error(
-			"FastChart\\Chart::setYAxisRange() resolved min must be < resolved max");
-		return -1;
-	}
-
     out->min = mn;
     out->max = mx;
 
@@ -719,7 +715,7 @@ int fastchart_value_range_apply_override(const fastchart_obj *chart,
 		if (!isfinite(span)) {
 			fastchart_value_range_compute_indexed(mn, mx,
 				FASTCHART_MAX_TICKS, out);
-			return 0;
+			return;
 		}
         double snap = fastchart_tick_snap_tolerance(step, mn, mx);
         double k = ceil((span - snap) / (step * (double)(FASTCHART_MAX_TICKS - 1)));
@@ -737,7 +733,7 @@ int fastchart_value_range_apply_override(const fastchart_obj *chart,
                 if (v - mx > snap) break;
                 v = mx;
             }
-            out->ticks[out->n_ticks++] = v;
+            out->ticks[out->n_ticks++] = fastchart_snap_zero_tick(v, step);
             if (v == mx) break;
             double next = v + step;
             /* At large offsets a small step can round back to v. */
@@ -775,6 +771,23 @@ int fastchart_value_range_apply_override(const fastchart_obj *chart,
         out->min = mn;
         out->max = mx;
     }
+}
+
+int fastchart_value_range_apply_override(const fastchart_obj *chart,
+                                         fastchart_value_range *out)
+{
+	if (!chart->has_y_min && !chart->has_y_max && !chart->has_y_interval)
+		return 0;
+	if (out->log_scale) return 0;  /* log-scale ignores forced bounds */
+
+    double mn = chart->has_y_min ? chart->y_min : out->min;
+    double mx = chart->has_y_max ? chart->y_max : out->max;
+	if (mx <= mn) {
+		zend_value_error(
+			"FastChart\\Chart::setYAxisRange() resolved min must be < resolved max");
+		return -1;
+	}
+	fastchart_value_range_set_bounds(chart, mn, mx, out);
 	return 0;
 }
 
@@ -1404,6 +1417,16 @@ static char *format_tick_label(double value, const fastchart_value_range *range)
     return fastchart_format_double_label(formats[decimals], value);
 }
 
+char *fastchart_format_axis_label(fastchart_target_t *t,
+                                  const fastchart_obj *chart,
+                                  const zend_string *format, double value,
+                                  const fastchart_value_range *range)
+{
+    return format
+        ? fastchart_format_tick_label(t, chart, ZSTR_VAL(format), value)
+        : format_tick_label(value, range);
+}
+
 void fastchart_draw_y_axis(fastchart_target_t *t, fastchart_obj *chart,
                            const fastchart_rect *plot,
                            const fastchart_palette *pal,
@@ -1441,10 +1464,8 @@ void fastchart_draw_y_axis(fastchart_target_t *t, fastchart_obj *chart,
 
         if (!draw_labels) continue;
 
-        char *buf = chart->y_axis_label_format
-            ? fastchart_format_tick_label(t, chart,
-                  ZSTR_VAL(chart->y_axis_label_format), v)
-            : format_tick_label(v, range);
+        char *buf = fastchart_format_axis_label(
+            t, chart, chart->y_axis_label_format, v, range);
         if (!buf) continue;
         int label_x = plot->x0 - TICK_MARK_LEN(chart, t) - Y_LABEL_PADDING(chart, t) / 2;
         int label_y = y + (int)(size * 0.35 * chart_dpi_scale(chart, t));  /* baseline correction */
@@ -1496,10 +1517,8 @@ void fastchart_draw_y_axis_right(fastchart_target_t *t, fastchart_obj *chart,
         }
         if (!draw_labels) continue;
 
-        char *buf = chart->y_axis_label_format
-            ? fastchart_format_tick_label(t, chart,
-                  ZSTR_VAL(chart->y_axis_label_format), v)
-            : format_tick_label(v, range);
+        char *buf = fastchart_format_axis_label(
+            t, chart, chart->y_axis_label_format, v, range);
         if (!buf) continue;
         int label_x = plot->x1 + TICK_MARK_LEN(chart, t) + Y_LABEL_PADDING(chart, t) / 2;
         int label_y = y + (int)(size * 0.35 * chart_dpi_scale(chart, t));
@@ -1626,10 +1645,8 @@ void fastchart_draw_x_axis_numeric(fastchart_target_t *t, fastchart_obj *chart,
         }
 
         if (!draw_labels) continue;
-        char *buf = chart->x_axis_label_format
-            ? fastchart_format_tick_label(t, chart,
-                  ZSTR_VAL(chart->x_axis_label_format), v)
-            : format_tick_label(v, range);
+        char *buf = fastchart_format_axis_label(
+            t, chart, chart->x_axis_label_format, v, range);
         if (!buf) continue;
         int label_y = label_y_base;
         fastchart_text_draw(t, font, size, label_color,
