@@ -19,6 +19,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `ScatterChart` areas from `getImageMapAreas()` give the point's position in
   `setPoints()` when an earlier point is skipped.
 - `BoxPlot` category labels stay with their boxes when `setBoxes()` skips one.
+- `StockChart::setVolumeColors()`, `addIndicatorPane()` and
+  `addOverlaySeries()` values stay with their `setOhlcv()` rows when rows are
+  not in time order or one is skipped. They followed the sorted candles.
+- `StockChart::addOverlaySeries()` values with no candle no longer stretch the
+  price axis.
+- `BoxPlot::addOverlaySeries()` values stay with their boxes when `setBoxes()`
+  skips one.
 - `GanttChart` dependency arrows start at the task that `depends` names when
   `setTasks()` skips one. An arrow could start at the task itself.
 - `VennDiagram::setIntersections()` finds its sets when `setSets()` skips an

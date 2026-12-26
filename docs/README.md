@@ -1052,10 +1052,13 @@ larger than a setter's documented cap throws `ValueError` regardless
 of strict mode, instead of being truncated to the cap and rendering
 as if it were complete.
 
-A skipped slice, point, box, task or Venn set still counts as a
-position. `PieChart::setExplode()` keys, pie image-map entries,
+A skipped slice, point, box, OHLCV row, task or Venn set still counts
+as a position. `PieChart::setExplode()` keys, pie image-map entries,
 `ScatterChart::setErrorBars()`, `BoxPlot` category labels, Gantt
-`depends` and Venn `sets` refer to the array you passed.
+`depends` and Venn `sets` refer to the array you passed. So do the
+values of `addOverlaySeries()` on `BoxPlot` and `StockChart`, and of
+`setVolumeColors()` and `addIndicatorPane()`. `StockChart` sorts its
+rows by time, and those values move with their rows.
 
 This is deliberate: Gantt task lists and Sankey flows are often
 assembled from mixed sources, and dropping one bad row is usually

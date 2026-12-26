@@ -684,6 +684,7 @@ typedef struct {
     double close;
     double volume;
     int has_volume;
+    int index;            /* position in the setOhlcv() array */
 } fastchart_candle;
 
 typedef struct {
@@ -880,7 +881,7 @@ typedef struct {
 	int close_stats_cache_period;
     bool any_volume;
     bool volume_pane;
-    int *volume_colors;                 /* malloc'd, parallel to candles up to volume_colors_count; -1 = use up/down default */
+    int *volume_colors;                 /* malloc'd, by setOhlcv() position up to volume_colors_count; -1 = use up/down default */
     int volume_colors_count;
     int sma_periods[FASTCHART_MAX_SMA];
     int sma_types[FASTCHART_MAX_SMA];   /* 0 = SMA, 1 = EMA */
