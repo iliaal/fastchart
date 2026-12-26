@@ -5822,8 +5822,10 @@ ZEND_METHOD(FastChart_StockChart, setOhlcv)
 	bool stats_requires_scaled_windows = false;
     {
         zval *row;
+        int pos = 0;    /* counts skipped rows too */
         ZEND_HASH_FOREACH_VAL(ht, row) {
             if (n >= n_input) break;
+            parsed[n].index = pos++;
             if (fastchart_parse_candle(row, &parsed[n]) != 0) continue;
 			if (n == 0) {
 				stats_center = parsed[n].close;
@@ -6589,6 +6591,102 @@ ZEND_METHOD(FastChart_AreaChart, setFillOpacity)
     RETURN_ZVAL(ZEND_THIS, 1, 0);
 }
 
+/* Per-entry arrays follow the setOhlcv() or setBoxes() array, but the
+ * renderers read them by kept entry. When a setter skipped or sorted
+ * entries, the two orders differ, so render a shallow copy of the chart whose
+ * arrays are in kept order. index[i] is the input position of kept entry i.
+ * The copy leaves out `std`: the object's allocation can end inside it. */
+static double *fastchart_values_in_kept_order(const double *values, int count,
+		const int *index, int n)
+{
+	double *out = safe_emalloc((size_t)n, sizeof(double), 0);
+	for (int i = 0; i < n; i++) {
+		out[i] = index[i] < count ? values[index[i]] : NAN;
+	}
+	return out;
+}
+
+static fastchart_combo_overlay *fastchart_overlays_in_kept_order(
+		const fastchart_obj *b, const int *index, int n)
+{
+	if (b->n_combo_overlays == 0) return NULL;
+	fastchart_combo_overlay *out = fc_memdup(b->combo_overlays,
+		(size_t)b->n_combo_overlays * sizeof(*out));
+	for (int i = 0; i < b->n_combo_overlays; i++) {
+		out[i].values = fastchart_values_in_kept_order(
+			out[i].values, out[i].n, index, n);
+		out[i].n = n;
+	}
+	return out;
+}
+
+static int fastchart_render_stock(fastchart_stock_obj *self, fastchart_target_t *t)
+{
+	int n = self->candle_count;
+	bool as_is = true;
+	for (int i = 0; i < n && as_is; i++) as_is = self->candles[i].index == i;
+	/* The price axis spans every overlay value, so drop those with no candle. */
+	for (int i = 0; i < self->n_combo_overlays && as_is; i++) {
+		as_is = self->combo_overlays[i].n <= n;
+	}
+	if (as_is) return fastchart_stock_render_to_target(self, t);
+
+	fastchart_stock_obj view;
+	memcpy(&view, self, offsetof(fastchart_stock_obj, std));
+	int *index = safe_emalloc((size_t)n, sizeof(int), 0);
+	for (int i = 0; i < n; i++) index[i] = self->candles[i].index;
+
+	view.combo_overlays = fastchart_overlays_in_kept_order(
+		(const fastchart_obj *)self, index, n);
+	if (self->volume_colors) {
+		view.volume_colors = safe_emalloc((size_t)n, sizeof(int), 0);
+		view.volume_colors_count = n;
+		for (int i = 0; i < n; i++) {
+			view.volume_colors[i] = index[i] < self->volume_colors_count
+				? self->volume_colors[index[i]] : -1;
+		}
+	}
+	for (int i = 0; i < view.indicator_pane_count; i++) {
+		fastchart_indicator_pane *p = &view.indicator_panes[i];
+		if (p->candle_derived) continue;
+		p->values = fastchart_values_in_kept_order(
+			p->values, p->value_count, index, n);
+		p->value_count = n;
+	}
+
+	int rc = fastchart_stock_render_to_target(&view, t);
+
+	for (int i = 0; i < view.indicator_pane_count; i++) {
+		if (!view.indicator_panes[i].candle_derived) {
+			efree(view.indicator_panes[i].values);
+		}
+	}
+	if (view.volume_colors) efree(view.volume_colors);
+	fastchart_combo_overlays_free((fastchart_obj *)&view);
+	efree(index);
+	return rc;
+}
+
+static int fastchart_render_boxplot(fastchart_boxplot_obj *self, fastchart_target_t *t)
+{
+	int n = self->entry_count;
+	/* setBoxes() keeps the order, so only a skipped entry moves the last. */
+	if (self->n_combo_overlays == 0 || n == 0
+			|| self->entries[n - 1].index == n - 1) {
+		return fastchart_boxplot_render_to_target(self, t);
+	}
+
+	fastchart_boxplot_obj view;
+	memcpy(&view, self, offsetof(fastchart_boxplot_obj, std));
+	int index[FASTCHART_MAX_BOXPLOT_ENTRIES];
+	for (int i = 0; i < n; i++) index[i] = self->entries[i].index;
+	view.combo_overlays = fastchart_overlays_in_kept_order(
+		(const fastchart_obj *)self, index, n);
+	int rc = fastchart_boxplot_render_to_target(&view, t);
+	fastchart_combo_overlays_free((fastchart_obj *)&view);
+	return rc;
+}
+
 /* Z_FASTCHART_OBJ_P resolves the per-class offset, so self points at the
  * native struct prefix required by each renderer. */
 static int dispatch_chart_render(fastchart_obj *self, zend_class_entry *ce,
@@ -6603,7 +6701,7 @@ static int dispatch_chart_render(fastchart_obj *self, zend_class_entry *ce,
     if (ce == fastchart_pie_chart_ce)
         return fastchart_pie_render_to_target((fastchart_pie_obj *)self, t);
     if (ce == fastchart_stock_chart_ce)
-        return fastchart_stock_render_to_target((fastchart_stock_obj *)self, t);
+        return fastchart_render_stock((fastchart_stock_obj *)self, t);
     if (ce == fastchart_funnel_ce)
         return fastchart_funnel_render_to_target((fastchart_funnel_obj *)self, t);
     if (ce == fastchart_waterfall_ce)
@@ -6611,7 +6709,7 @@ static int dispatch_chart_render(fastchart_obj *self, zend_class_entry *ce,
     if (ce == fastchart_bubble_chart_ce)
         return fastchart_bubble_render_to_target((fastchart_bubble_obj *)self, t);
     if (ce == fastchart_box_plot_ce)
-        return fastchart_boxplot_render_to_target((fastchart_boxplot_obj *)self, t);
+        return fastchart_render_boxplot((fastchart_boxplot_obj *)self, t);
     if (ce == fastchart_gantt_chart_ce)
         return fastchart_gantt_render_to_target((fastchart_gantt_obj *)self, t);
     if (ce == fastchart_surface_chart_ce)

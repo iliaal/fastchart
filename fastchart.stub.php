@@ -516,8 +516,9 @@ abstract class Chart
      * a target band, and so on, like GDChart's `COMBO_*` chart types.
      *
      * `$type` is `'line'` or `'area'`. `$values` is a list of
-     * numeric values parallel to the primary's categories (or
-     * matching the candle count for `StockChart`). `$opts` keys:
+     * numeric values parallel to the primary's categories, to the
+     * `setBoxes()` entries for `BoxPlot`, or to the `setOhlcv()`
+     * rows for `StockChart`. `$opts` keys:
      *   - `'color'`     => int 0xRRGGBB
      *   - `'thickness'` => int (line width, default 2)
      *   - `'axis'`      => `'left'` (default) or `'right'` for
@@ -1147,9 +1148,10 @@ final class StockChart extends Chart
 
     /**
      * Per-bar volume color override. `$colors` is an array of
-     * 24-bit RGB ints parallel to the OHLCV rows, one entry per
-     * candle. When set, replaces the candle-direction up/down
-     * volume coloring. Pass `[]` to revert to the default coloring.
+     * 24-bit RGB ints parallel to the `setOhlcv()` rows, in the
+     * order you passed them. When set, replaces the candle-direction
+     * up/down volume coloring. Pass `[]` to revert to the default
+     * coloring.
      */
     public function setVolumeColors(array $colors): static {}
 
@@ -1174,6 +1176,12 @@ final class StockChart extends Chart
      */
     public function setCandleStyle(int $style): static {}
 
+    /**
+     * Stack a pane with your own line below the price. `$values` is
+     * parallel to the `setOhlcv()` rows, in the order you passed them;
+     * a non-numeric value leaves a gap. `$opts` keys: `'color'`,
+     * `'reference'` (dashed line), `'min'` and `'max'`.
+     */
     public function addIndicatorPane(string $name, array $values, ?array $opts = null): static {}
 
     /**
