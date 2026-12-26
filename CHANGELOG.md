@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `PieChart` image-map links stay with their slices when `setSlices()` skips
+  an entry, such as a zero. With values 10, 0 and 5, the third slice got the
+  second link, and `getImageMapAreas()` gave it index 1.
+- `PieChart::setExplode()` moves the slice its key names when an earlier
+  entry is skipped, not the slice after it.
+- `ScatterChart::setErrorBars()` entries stay with their points when
+  `setPoints()` skips one, such as a null Y.
+- `ScatterChart` areas from `getImageMapAreas()` give the point's position in
+  `setPoints()` when an earlier point is skipped.
+- `BoxPlot` category labels stay with their boxes when `setBoxes()` skips one.
+- `GanttChart` dependency arrows start at the task that `depends` names when
+  `setTasks()` skips one. An arrow could start at the task itself.
+- `VennDiagram::setIntersections()` finds its sets when `setSets()` skips an
+  entry. The overlap was ignored or drawn between other sets.
 - Explicit `setYAxisRange()` intervals on shared numeric axes no longer
   draw a tick beyond the resolved maximum at the clamped plot edge. A
   rounding-sized overshoot snaps to the exact bound, and a step too small

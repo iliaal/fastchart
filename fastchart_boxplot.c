@@ -73,8 +73,8 @@ int fastchart_boxplot_render_to_target(fastchart_boxplot_obj *self, fastchart_ta
      * fields, else integer indices. */
     const char **labels = ecalloc(n, sizeof(const char *));
     for (int i = 0; i < n; i++) {
-        if (base->category_labels && i < base->n_category_labels) {
-            labels[i] = base->category_labels[i];
+        if (base->category_labels && boxes[i].index < base->n_category_labels) {
+            labels[i] = base->category_labels[boxes[i].index];
         }
         if (!labels[i] && boxes[i].label) labels[i] = boxes[i].label;
     }

@@ -450,6 +450,7 @@ typedef struct {
      * slice angle still tracks `value`, while the outer radius scales
      * with radius_value. 0 = unset (slice uses the full radius). */
     double radius_value;
+    int index;            /* position in the setSlices() array */
 } fastchart_pie_slice;
 
 #define FASTCHART_MAX_SLICES 32
@@ -511,6 +512,7 @@ typedef struct {
     double y;
     int series_idx;       /* 0..MAX_SCATTER_SERIES-1 */
     int color_rgb;        /* -1 = use palette */
+    int index;            /* position in the setPoints() array(s) */
 	zend_string *href;    /* owned reference, may be NULL */
 	zend_string *tooltip; /* owned reference, may be NULL */
 } fastchart_scatter_point;
@@ -540,6 +542,7 @@ typedef struct {
     double min, q1, median, q3, max;
     double *outliers;     /* malloc'd OR NULL */
     int outlier_count;
+    int index;            /* position in the setBoxes() array */
 } fastchart_boxplot_entry;
 
 #define FASTCHART_MAX_BOXPLOT_ENTRIES 32
@@ -573,7 +576,7 @@ typedef struct {
     zend_long end;        /* same as start for milestones */
     int color_rgb;        /* -1 = use palette */
     bool is_milestone;
-    int *deps;            /* malloc'd OR NULL; indices into the task array */
+    int *deps;            /* malloc'd OR NULL; slots in the task array, -1 = skipped entry */
     int n_deps;
 } fastchart_gantt_task;
 
@@ -1270,6 +1273,7 @@ typedef struct {
 typedef struct {
     char  *label;          /* malloc'd; NULL = no label */
     int    color_rgb;      /* -1 = palette default */
+    int    index;          /* position in the setSets() array */
     double size;           /* set magnitude */
 } fastchart_venn_set;
 

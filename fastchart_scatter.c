@@ -91,10 +91,11 @@ int fastchart_scatter_render_to_target(fastchart_scatter_obj *self, fastchart_ta
     }
 
     if (self->err_lo && self->err_n > 0) {
-        int lim = n < self->err_n ? n : self->err_n;
-        for (int i = 0; i < lim; i++) {
-            double lo = self->err_lo[i];
-            double hi = self->err_hi[i];
+        for (int i = 0; i < n; i++) {
+            int e = points[i].index;
+            if (e >= self->err_n) break;
+            double lo = self->err_lo[e];
+            double hi = self->err_hi[e];
             if (!isnan(lo)) {
                 double edge = points[i].y - lo;
                 if (isfinite(edge)
@@ -180,9 +181,10 @@ int fastchart_scatter_render_to_target(fastchart_scatter_obj *self, fastchart_ta
         /* Error bar before marker so the marker overdraws the stem
          * cleanly. Typed err_lo/err_hi already parsed at setErrorBars
          * time: NaN slot means "no error bar at this point". */
-        if (err_lo && err_n > 0 && i < err_n) {
-            double lo = err_lo[i];
-            double hi = err_hi[i];
+        int e = points[i].index;
+        if (err_lo && err_n > 0 && e < err_n) {
+            double lo = err_lo[e];
+            double hi = err_hi[e];
             if (!(isnan(lo) && isnan(hi))) {
                 if (isnan(lo)) lo = 0;
                 if (isnan(hi)) hi = 0;
@@ -374,7 +376,7 @@ int fastchart_scatter_render_to_target(fastchart_scatter_obj *self, fastchart_ta
             area->href = zend_string_copy(points[i].href);
             area->tooltip = points[i].tooltip
                 ? zend_string_copy(points[i].tooltip) : NULL;
-            area->orig_index = i;
+            area->orig_index = points[i].index;
             k++;
             self->n_image_map_areas = k;
         }
