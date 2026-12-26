@@ -36,6 +36,24 @@ static bool gantt_task_in_range(const fastchart_gantt_task *task,
     return task->end >= t_min && mark_start <= t_max;
 }
 
+/* Pixel extent of a task's bar, or of its milestone diamond. */
+typedef struct {
+    int left, right;
+    int yc;
+} gantt_mark;
+
+/* Top edge of a row; `row` == `rows` gives the bottom edge of the last one.
+ * Rows share the whole height, so they differ by a pixel when it does not
+ * divide evenly. */
+static int gantt_row_y(const fastchart_rect *bars, int row, int rows)
+{
+    return bars->y0 + (bars->y1 - bars->y0) * row / rows;
+}
+
+/* Horizontal run of a dependency arrow out of one mark and into the next. */
+#define GANTT_ARROW_OUT 6
+#define GANTT_ARROW_IN  5
+
 int fastchart_gantt_render_to_target(fastchart_gantt_obj *self, fastchart_target_t *t)
 {
     if (self->task_count == 0) {
@@ -118,11 +136,9 @@ int fastchart_gantt_render_to_target(fastchart_gantt_obj *self, fastchart_target
     fastchart_draw_title(t, (fastchart_obj *)self, &plot, &pal);
     fastchart_draw_x_axis_time(t, (fastchart_obj *)self, &bars, &pal, t_min, t_max);
 
-    int rows = n_tasks;
-    int row_h = (bars.y1 - bars.y0) / (rows > 0 ? rows : 1);
-    if (row_h < 4) row_h = 4;
-    int bar_h = row_h * 60 / 100;
+    int bar_h = (bars.y1 - bars.y0) / n_tasks * 60 / 100;
     if (bar_h < 3) bar_h = 3;
+    gantt_mark marks[FASTCHART_MAX_GANTT_TASKS];
 
     const char *font = fastchart_resolve_font((fastchart_obj *)self, FC_FONT_LABEL);
     double base = self->font_size > 0 ? self->font_size : FASTCHART_DEFAULT_FONT_SIZE;
@@ -132,14 +148,17 @@ int fastchart_gantt_render_to_target(fastchart_gantt_obj *self, fastchart_target
         ? fastchart_target_color_rgb(t, (int)self->edge_color) : -1;
 
     for (int i = 0; i < n_tasks; i++) {
-        int row_y0 = bars.y0 + i * row_h;
-        int row_yc = row_y0 + row_h / 2;
+        int row_y0 = gantt_row_y(&bars, i, n_tasks);
+        int row_yc = (row_y0 + gantt_row_y(&bars, i + 1, n_tasks)) / 2;
         fastchart_target_line(t, bars.x0, row_y0, bars.x1, row_y0,
                               pal.grid, 1, FASTCHART_DASH_SOLID);
 
         int x_start = fastchart_x_time_to_pixel(&bars, tasks[i].start, t_min, t_max);
         int x_end   = fastchart_x_time_to_pixel(&bars, tasks[i].end,   t_min, t_max);
         if (x_end < x_start + 1) x_end = x_start + 1;
+        marks[i].left = tasks[i].is_milestone ? x_end - bar_h / 2 : x_start;
+        marks[i].right = tasks[i].is_milestone ? x_end + bar_h / 2 : x_end;
+        marks[i].yc = row_yc;
 
         int color = pal.series[i % FASTCHART_PALETTE_SERIES_N];
         if (tasks[i].color_rgb >= 0) {
@@ -182,20 +201,34 @@ int fastchart_gantt_render_to_target(fastchart_gantt_obj *self, fastchart_target
         }
     }
 
-    /* Dependency arrows: line from each dep's end to this task's start. */
+    /* Dependency arrows run from the right edge of the dependency's mark to
+     * the left edge of this task's mark. */
     for (int i = 0; i < n_tasks; i++) {
         for (int d = 0; d < tasks[i].n_deps; d++) {
             int di = tasks[i].deps[d];
             if (di < 0 || di >= n_tasks) continue;
             if (!gantt_task_in_range(&tasks[i], t_min, t_max) ||
                 !gantt_task_in_range(&tasks[di], t_min, t_max)) continue;
-            int ax = fastchart_x_time_to_pixel(&bars, tasks[di].end, t_min, t_max);
-            int ay = bars.y0 + di * row_h + row_h / 2;
-            int bx = fastchart_x_time_to_pixel(&bars, tasks[i].start, t_min, t_max);
-            int by = bars.y0 + i  * row_h + row_h / 2;
-            fastchart_target_line(t, ax, ay, ax + 6, ay, pal.axis, 1, FASTCHART_DASH_SOLID);
-            fastchart_target_line(t, ax + 6, ay, ax + 6, by, pal.axis, 1, FASTCHART_DASH_SOLID);
-            fastchart_target_line(t, ax + 6, by, bx, by, pal.axis, 1, FASTCHART_DASH_SOLID);
+            int ay = marks[di].yc;
+            int by = marks[i].yc;
+            /* A diamond at the edge of a narrow chart can reach past the canvas. */
+            int ax = MIN(marks[di].right, (int)self->width - 1 - GANTT_ARROW_OUT);
+            int bx = MAX(marks[i].left, GANTT_ARROW_IN);
+            int out_x = ax + GANTT_ARROW_OUT;
+            int in_x = bx - GANTT_ARROW_IN;
+            fastchart_target_line(t, ax, ay, out_x, ay, pal.axis, 1, FASTCHART_DASH_SOLID);
+            if (in_x >= out_x) {
+                in_x = out_x;
+                fastchart_target_line(t, out_x, ay, out_x, by, pal.axis, 1, FASTCHART_DASH_SOLID);
+            } else {
+                /* No room to turn before the mark: go back along the edge of
+                 * the task's row instead of across its bar. */
+                int gap_y = gantt_row_y(&bars, by > ay ? i : i + 1, n_tasks);
+                fastchart_target_line(t, out_x, ay, out_x, gap_y, pal.axis, 1, FASTCHART_DASH_SOLID);
+                fastchart_target_line(t, out_x, gap_y, in_x, gap_y, pal.axis, 1, FASTCHART_DASH_SOLID);
+                fastchart_target_line(t, in_x, gap_y, in_x, by, pal.axis, 1, FASTCHART_DASH_SOLID);
+            }
+            fastchart_target_line(t, in_x, by, bx, by, pal.axis, 1, FASTCHART_DASH_SOLID);
             fastchart_target_line(t, bx, by, bx - 4, by - 3, pal.axis, 1, FASTCHART_DASH_SOLID);
             fastchart_target_line(t, bx, by, bx - 4, by + 3, pal.axis, 1, FASTCHART_DASH_SOLID);
         }

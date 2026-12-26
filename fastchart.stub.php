@@ -1422,7 +1422,7 @@ final class GaugeChart extends Chart
  * Gantt chart: a horizontal-bar timeline. Each task has a name, a
  * start and end timestamp, an optional color, and an optional list
  * of dependency-task indices that draw an arrow from the dependency
- * task's end to this task's start.
+ * task's bar or milestone diamond to this task's.
   * @strict-properties
  */
 final class GanttChart extends Chart
