@@ -28,6 +28,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `setXAxisLabelFormat()` and `setYAxisLabelFormat()`.
 - Numeric axes label zero as `0.0` instead of `-0.0` on ranges such as
   -0.6 to 0.6.
+- `GanttChart` keeps every row inside the plot. With 64 tasks on a 480x200
+  chart, 25 bars ran past the bottom of the plot, 16 of them off the canvas.
+- `GanttChart` rows fill the plot's height. 45 tasks on a 640x420 chart left
+  the last 15 pixels empty.
+- `GanttChart` dependency arrows go around a task that starts before or right
+  after its dependency ends. They ran back across the task's bar.
+- `GanttChart` dependency arrows end at a milestone's diamond, not at its
+  `start`, and leave from the diamond's edge instead of its center.
 
 ## [1.9.1] - 2026-12-23
 
