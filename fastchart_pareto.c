@@ -110,7 +110,15 @@ int fastchart_pareto_render_to_target(fastchart_pareto_obj *self, fastchart_targ
             top_pad += title_h + 8;
         }
     }
-    int plot_x0 = 60;
+    /* Tick/category labels use the axis role; bar values keep the label role. */
+    const char *font = fastchart_resolve_font((fastchart_obj *)self, FC_FONT_AXIS);
+    double size = fastchart_resolve_font_size((fastchart_obj *)self, FC_FONT_AXIS, base_size);
+    const zend_string *tick_fmt = self->y_axis_label_format
+        ? self->y_axis_label_format : self->value_label_format;
+    /* Tick labels end 6 px left of the plot and start 8 px into the canvas. */
+    int plot_x0 = 14 + fastchart_tick_label_width(
+        t, (fastchart_obj *)self, font, size, tick_fmt,
+        self->y_axis_visible ? &yr : NULL, 60 - 14);
     int plot_x1 = W - 60;
     int plot_y0 = top_pad;
     int plot_y1 = H - 48;
@@ -131,9 +139,6 @@ int fastchart_pareto_render_to_target(fastchart_pareto_obj *self, fastchart_targ
     fastchart_draw_v_plot_bands_categorical(t, (fastchart_obj *)self,
                                             &ann_plot, self->bar_count, &pal);
 
-    /* Tick/category labels use the axis role; bar values keep the label role. */
-    const char *font = fastchart_resolve_font((fastchart_obj *)self, FC_FONT_AXIS);
-    double size = fastchart_resolve_font_size((fastchart_obj *)self, FC_FONT_AXIS, base_size);
     const char *label_font = fastchart_resolve_font((fastchart_obj *)self, FC_FONT_LABEL);
     double label_size = fastchart_resolve_font_size((fastchart_obj *)self, FC_FONT_LABEL, base_size);
     int label_color = self->axis_label_color >= 0
@@ -141,8 +146,6 @@ int fastchart_pareto_render_to_target(fastchart_pareto_obj *self, fastchart_targ
         : pal.text;
     const char *fmt = self->value_label_format
         ? ZSTR_VAL(self->value_label_format) : "%.0f";
-    const zend_string *tick_fmt = self->y_axis_label_format
-        ? self->y_axis_label_format : self->value_label_format;
     for (int k = 0; self->y_axis_visible && k < yr.n_ticks; k++) {
         int y = fastchart_y_to_pixel(yr.ticks[k], &yr, &ann_plot);
         fastchart_target_line(t, plot_x0, y, plot_x1, y,

@@ -248,8 +248,9 @@ int fastchart_bar_render_to_target(fastchart_bar_obj *self, fastchart_target_t *
 
     fastchart_rect plot;
     fastchart_palette pal;
+    fastchart_axis_ranges ranges = { .y = &range };
     fastchart_render_cartesian_setup((fastchart_obj *)self, t,
-                                     1, 1, NULL, 0, &plot, &pal);
+                                     1, 1, NULL, 0, &ranges, &plot, &pal);
 
     fastchart_draw_y_axis(t, (fastchart_obj *)self, &plot, &pal, &range);
     fastchart_draw_plot_bands(t, (fastchart_obj *)self, &plot, &range, &pal);
@@ -539,8 +540,10 @@ static int fastchart_bar_render_horizontal(fastchart_bar_obj *self,
 
     fastchart_rect plot;
     fastchart_palette pal;
+    fastchart_axis_ranges ranges = { .x = &range };
     fastchart_render_cartesian_setup((fastchart_obj *)self, t, 1, 1,
-                                     label_ptrs, n_categories, &plot, &pal);
+                                     label_ptrs, n_categories, &ranges,
+                                     &plot, &pal);
     fastchart_draw_x_axis_numeric(t, (fastchart_obj *)self, &plot, &pal, &range);
 
     fastchart_draw_y_axis_categorical(t, (fastchart_obj *)self, &plot, &pal, n_categories, label_ptrs);

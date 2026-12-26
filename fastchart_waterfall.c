@@ -90,8 +90,9 @@ int fastchart_waterfall_render_to_target(fastchart_waterfall_obj *self, fastchar
      * rotated long label (setXAxisLabelAngle) reserves enough bottom margin
      * instead of overflowing the canvas. The labels come from setBars(), not
      * setCategoryLabels(), so they are passed to the layout explicitly. */
+    fastchart_axis_ranges ranges = { .y = &range };
     fastchart_compute_layout_ex((fastchart_obj *)self, t, 1, 1, NULL, 0,
-                                labels, n, &plot);
+                                labels, n, &ranges, &plot);
 
     fastchart_palette pal;
     fastchart_palette_init(t, (int)self->theme, &pal);

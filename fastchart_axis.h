@@ -44,6 +44,14 @@ typedef struct {
     double ticks[FASTCHART_MAX_TICKS];
 } fastchart_value_range;
 
+/* Numeric axes whose tick labels the layout makes room for. A NULL member
+ * is an axis that is categorical, time-based or not drawn. */
+typedef struct {
+    const fastchart_value_range *y;     /* left */
+    const fastchart_value_range *y2;    /* right */
+    const fastchart_value_range *x;     /* bottom */
+} fastchart_axis_ranges;
+
 static inline void fastchart_range_update(double value,
                                           double *min, double *max,
                                           int *seen)
@@ -86,14 +94,26 @@ void fastchart_compute_layout(fastchart_obj *chart, fastchart_target_t *t,
 /* Same as fastchart_compute_layout, but the rotated x-axis margin is
  * measured from `cat_x_labels` instead of the chart's category labels.
  * For renderers whose x labels come from their own data (Waterfall bars,
- * BoxPlot per-box fallbacks); the arrays are only read. */
+ * BoxPlot per-box fallbacks); the arrays are only read. NULL
+ * `ranges` keeps the "999999" probe for a numeric Y axis. */
 void fastchart_compute_layout_ex(fastchart_obj *chart, fastchart_target_t *t,
                                  int has_y_axis, int has_x_axis,
                                  const char *const *cat_y_labels,
                                  int n_cat_y_labels,
                                  const char *const *cat_x_labels,
                                  int n_cat_x_labels,
+                                 const fastchart_axis_ranges *ranges,
                                  fastchart_rect *out_plot);
+
+/* Pixels to reserve for the tick labels of a numeric axis: the widest
+ * label of `range` drawn with `format`, but at least `min_w` and, above
+ * that, at most a third of the canvas width. A NULL `range`, for an axis
+ * that draws no labels, gives `min_w`. */
+int fastchart_tick_label_width(fastchart_target_t *t,
+                               const fastchart_obj *chart,
+                               const char *font, double size,
+                               const zend_string *format,
+                               const fastchart_value_range *range, int min_w);
 
 /* Common setup for all standard cartesian families (Line, Area, Bar,
  * Scatter, Bubble, Gantt, Heatmap, etc.). Performs the layout,
@@ -108,6 +128,7 @@ void fastchart_render_cartesian_setup(fastchart_obj *chart,
                                       int has_y_axis, int has_x_axis,
                                       const char *const *cat_y_labels,
                                       int n_cat_y_labels,
+                                      const fastchart_axis_ranges *ranges,
                                       fastchart_rect *out_plot,
                                       fastchart_palette *out_pal);
 
