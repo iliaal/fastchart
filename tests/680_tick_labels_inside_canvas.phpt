@@ -5,6 +5,8 @@ fastchart
 gd
 --SKIPIF--
 <?php
+require_once __DIR__ . '/_codecs.inc';
+fc_require_codecs('Png');
 $c = (new FastChart\LineChart(600, 400))->setSeries([1, 2])->setSvgTextMode(FastChart\Chart::SVG_TEXT_NATIVE);
 if (!str_contains($c->renderSvg(), '<text ')) echo 'skip no usable default font';
 ?>
