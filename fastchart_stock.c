@@ -140,8 +140,28 @@ int fastchart_stock_render_to_target(fastchart_stock_obj *self, fastchart_target
         }
     }
 
+    fastchart_value_range yrange;
+    if (self->y_axis_scale == FASTCHART_SCALE_LOG) {
+        if (fastchart_value_range_compute_log(y_min, y_max, &yrange) != 0) {
+            /* `candles` aliases self->candles, which
+             * fastchart_stock_release_extras frees. Do NOT efree the
+             * alias here or the next unset($obj) double-frees. */
+            zend_value_error("FastChart\\StockChart::draw(): log Y-axis requires strictly-positive prices");
+            return -1;
+        }
+    } else {
+        fastchart_value_range_compute(y_min, y_max, 6, &yrange);
+		if (fastchart_value_range_apply_override((fastchart_obj *)self,
+				&yrange) != 0) {
+			return -1;
+		}
+    }
+
     fastchart_rect plot;
-    fastchart_compute_layout((fastchart_obj *)self, t, 1, 1, NULL, 0, &plot);
+    fastchart_axis_ranges ranges = { .y = &yrange };
+    fastchart_compute_layout_ex((fastchart_obj *)self, t, 1, 1, NULL, 0,
+                                (const char *const *)self->category_labels,
+                                self->n_category_labels, &ranges, &plot);
 
     int n_indicator_panes = self->indicator_pane_count;
 
@@ -195,23 +215,6 @@ int fastchart_stock_render_to_target(fastchart_stock_obj *self, fastchart_target
                 cur_y += sub_h_each + gap;
             }
         }
-    }
-
-    fastchart_value_range yrange;
-    if (self->y_axis_scale == FASTCHART_SCALE_LOG) {
-        if (fastchart_value_range_compute_log(y_min, y_max, &yrange) != 0) {
-            /* `candles` aliases self->candles, which
-             * fastchart_stock_release_extras frees. Do NOT efree the
-             * alias here or the next unset($obj) double-frees. */
-            zend_value_error("FastChart\\StockChart::draw(): log Y-axis requires strictly-positive prices");
-            return -1;
-        }
-    } else {
-        fastchart_value_range_compute(y_min, y_max, 6, &yrange);
-		if (fastchart_value_range_apply_override((fastchart_obj *)self,
-				&yrange) != 0) {
-			return -1;
-		}
     }
 
     fastchart_palette pal;

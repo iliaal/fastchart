@@ -386,7 +386,37 @@ void fastchart_compute_layout(fastchart_obj *chart, fastchart_target_t *t,
     fastchart_compute_layout_ex(chart, t, has_y_axis, has_x_axis,
                                 cat_y_labels, n_cat_y_labels,
                                 (const char *const *)chart->category_labels,
-                                chart->n_category_labels, out_plot);
+                                chart->n_category_labels, NULL, out_plot);
+}
+
+int fastchart_tick_label_width(fastchart_target_t *t,
+                               const fastchart_obj *chart,
+                               const char *font, double size,
+                               const zend_string *format,
+                               const fastchart_value_range *range, int min_w)
+{
+    if (!range || !font) return min_w;
+    int widest = min_w;
+    /* The drawer formats these labels again and pays for them then. */
+    fastchart_label_budget budget = t->tick_labels;
+    for (int i = 0; i < range->n_ticks; i++) {
+        char *label = fastchart_format_axis_label(t, chart, format,
+                                                  range->ticks[i], range);
+        if (!label) break;
+        int w = 0;
+        if (fastchart_text_measure(t, font, size, label, &w, NULL, NULL, 0) == 0
+            && w > widest) {
+            widest = w;
+        }
+        efree(label);
+    }
+    t->tick_labels = budget;
+
+    /* A label wider than this would squeeze out the plot. */
+    int W, H;
+    fastchart_target_get_dims(t, &W, &H);
+    if (widest > W / 3) widest = W / 3;
+    return widest > min_w ? widest : min_w;
 }
 
 void fastchart_compute_layout_ex(fastchart_obj *chart, fastchart_target_t *t,
@@ -395,6 +425,7 @@ void fastchart_compute_layout_ex(fastchart_obj *chart, fastchart_target_t *t,
                                  int n_cat_y_labels,
                                  const char *const *cat_x_labels,
                                  int n_cat_x_labels,
+                                 const fastchart_axis_ranges *ranges,
                                  fastchart_rect *out_plot)
 {
     int W, H;
@@ -442,6 +473,14 @@ void fastchart_compute_layout_ex(fastchart_obj *chart, fastchart_target_t *t,
      * Skip all label-driven reservations and let the plot fill the
      * canvas minus the small base padding constants. */
     bool labels_drawn = !chart->thumbnail_mode;
+    fastchart_axis_ranges labeled = {0};
+    if (ranges && (chart->tick_mode & FASTCHART_TICK_LABELS)) {
+        if (chart->y_axis_visible) {
+            labeled.y = ranges->y;
+            labeled.y2 = ranges->y2;
+        }
+        if (chart->x_axis_visible) labeled.x = ranges->x;
+    }
 
     int probe_w = 0, probe_h = 0;
     int probe_ok = (axis_font && fastchart_text_measure(t, axis_font, axis_size, "999999",
@@ -455,12 +494,14 @@ void fastchart_compute_layout_ex(fastchart_obj *chart, fastchart_target_t *t,
         }
     }
 
-    /* Y-axis: reserve room for the widest tick label. Numeric axes use
-     * a conservative "999999" sample so layout is stable across data
-     * ranges. Categorical axes (horizontal-bar) measure the widest
-     * label, falling back to the numeric probe if none can be measured. */
+    /* Y-axis: reserve room for the widest tick label. Numeric axes keep
+     * at least a "999999" sample so layout is stable while labels fit it.
+     * Categorical axes (horizontal-bar) measure the widest label, falling
+     * back to the numeric probe if none can be measured. */
     if (labels_drawn && has_y_axis && probe_ok) {
-        int y_label_w = probe_w;
+        int y_label_w = fastchart_tick_label_width(
+            t, chart, axis_font, axis_size, chart->y_axis_label_format,
+            labeled.y, probe_w);
         if (cat_y_labels && n_cat_y_labels > 0 && axis_font) {
             /* Stride exactly like fastchart_draw_y_axis_categorical
              * (max_visible 20): only labels the drawer renders can clip,
@@ -493,9 +534,12 @@ void fastchart_compute_layout_ex(fastchart_obj *chart, fastchart_target_t *t,
     }
 
     /* Secondary Y axis: mirror the left-side reservation on the
-     * right edge using the cached probe. */
+     * right edge. */
     if (labels_drawn && has_y_axis && chart->secondary_y && probe_ok) {
-        right += probe_w + tick_mark_len + y_label_pad;
+        right += fastchart_tick_label_width(
+                     t, chart, axis_font, axis_size, chart->y_axis_label_format,
+                     labeled.y2, probe_w)
+               + tick_mark_len + y_label_pad;
     } else if (labels_drawn && has_y_axis && has_x_axis && probe_ok
                && left > right * 2) {
         /* Anchor right margin at left / 2 (visual 2:1 ratio of left to
@@ -504,6 +548,16 @@ void fastchart_compute_layout_ex(fastchart_obj *chart, fastchart_target_t *t,
          * this also gives the rightmost X-axis label half-extent
          * room to extend past plot.x1 without clipping the canvas. */
         right = left / 2;
+    }
+
+    /* The first and last ticks of a numeric X axis can sit on the plot
+     * edges, so half of their centered labels extends past them. */
+    if (labels_drawn && has_x_axis && labeled.x) {
+        int half = fastchart_tick_label_width(
+                       t, chart, axis_font, axis_size,
+                       chart->x_axis_label_format, labeled.x, 0) / 2 + 2;
+        if (left < half) left = half;
+        if (right < half) right = half;
     }
 
     /* X-axis labels. Horizontal labels reserve one line; rotated
@@ -580,11 +634,14 @@ void fastchart_render_cartesian_setup(fastchart_obj *chart,
                                       int has_y_axis, int has_x_axis,
                                       const char *const *cat_y_labels,
                                       int n_cat_y_labels,
+                                      const fastchart_axis_ranges *ranges,
                                       fastchart_rect *out_plot,
                                       fastchart_palette *out_pal)
 {
-    fastchart_compute_layout(chart, t, has_y_axis, has_x_axis,
-                             cat_y_labels, n_cat_y_labels, out_plot);
+    fastchart_compute_layout_ex(chart, t, has_y_axis, has_x_axis,
+                                cat_y_labels, n_cat_y_labels,
+                                (const char *const *)chart->category_labels,
+                                chart->n_category_labels, ranges, out_plot);
 
     fastchart_palette_init(t, (int)chart->theme, out_pal);
     fastchart_palette_apply_overrides(t, chart, out_pal);

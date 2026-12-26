@@ -82,7 +82,9 @@ int fastchart_boxplot_render_to_target(fastchart_boxplot_obj *self, fastchart_ta
     /* Measure the same resolved labels that the axis will draw, including
      * per-box fallbacks and only the entries with a corresponding box. */
     fastchart_rect plot;
-    fastchart_compute_layout_ex(base, t, 1, 1, NULL, 0, labels, n, &plot);
+    fastchart_axis_ranges ranges = { .y = &range };
+    fastchart_compute_layout_ex(base, t, 1, 1, NULL, 0, labels, n,
+                                &ranges, &plot);
 
     fastchart_palette pal;
     fastchart_palette_init(t, (int)self->theme, &pal);

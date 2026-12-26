@@ -40,7 +40,7 @@ static int fastchart_pie_render_rings(fastchart_pie_obj *self,
     fastchart_rect plot;
     fastchart_palette pal;
     fastchart_render_cartesian_setup((fastchart_obj *)self, t, 0, 0, NULL, 0,
-                                     &plot, &pal);
+                                     NULL, &plot, &pal);
 
     fastchart_reset_image_map_areas((fastchart_obj *)self);
 
@@ -188,7 +188,7 @@ int fastchart_pie_render_to_target(fastchart_pie_obj *self, fastchart_target_t *
     /* No axes for pie charts: pass 0/0 so layout reserves space
      * only for the title. */
     fastchart_render_cartesian_setup((fastchart_obj *)self, t, 0, 0, NULL, 0,
-                                     &plot, &pal);
+                                     NULL, &plot, &pal);
 
     /* Pie geometry: largest disk that fits, centered in the plot
      * rect, with a margin reserved for label leaders / outside text. */

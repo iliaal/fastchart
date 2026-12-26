@@ -52,11 +52,13 @@ $colors = [0x111111, 0x123456, 0x222222];
 $bollBase = (new FastChart\StockChart(600, 400))
 	->setSeriesColors($colors)
 	->setOhlcv(rows(0))
+	->setPlotRect(100, 20, 580, 360)
 	->addBollingerBands(5, 2.0)
 	->renderSvg();
 $bollShifted = (new FastChart\StockChart(600, 400))
 	->setSeriesColors($colors)
 	->setOhlcv(rows(1.0e12))
+	->setPlotRect(100, 20, 580, 360)
 	->addBollingerBands(5, 2.0)
 	->renderSvg();
 

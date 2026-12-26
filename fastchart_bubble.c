@@ -110,8 +110,9 @@ int fastchart_bubble_render_to_target(fastchart_bubble_obj *self, fastchart_targ
 
     fastchart_rect plot;
     fastchart_palette pal;
+    fastchart_axis_ranges ranges = { .y = &yrange };
     fastchart_render_cartesian_setup((fastchart_obj *)self, t, 1, 1, NULL, 0,
-                                     &plot, &pal);
+                                     &ranges, &plot, &pal);
     fastchart_draw_y_axis(t, (fastchart_obj *)self, &plot, &pal, &yrange);
     fastchart_draw_plot_bands(t, (fastchart_obj *)self, &plot, &yrange, &pal);
     fastchart_draw_v_plot_bands_xrange(t, (fastchart_obj *)self, &plot,
