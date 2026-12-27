@@ -42,11 +42,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `ParetoChart` labels its left axis with the values that the gridlines mark.
   An axis up to 4 read 0, 1, 2, 2, 3, 4. `setYAxisRange()` intervals and
   `setYAxisLabelFormat()` now apply to it too.
+- `ParetoChart` no longer labels a forced maximum that is off the tick grid, as
+  on other value charts: `setYAxisRange(null, 45)` reads 0 to 40 by 10, where it
+  read 0, 9, 18, 27, 36, 45. An interval that reaches it, such as 15, labels it.
 - `VectorChart` gridlines and tick labels line up with the arrows. On a
   560x520 chart with a 0 to 10 grid, the arrow at (0, 0) was drawn closer to
   the 2 labels than to the 0 labels.
 - `VectorChart` tick labels keep their digits (1000001, not 1.0e+6) and follow
   `setXAxisLabelFormat()` and `setYAxisLabelFormat()`.
+- `VectorChart` X tick labels keep a gap of at least half a text height. Where
+  they don't all fit, every second or third tick is labeled, or fewer.
 - Numeric axes label zero as `0.0` instead of `-0.0` on ranges such as
   -0.6 to 0.6.
 - `GanttChart` keeps every row inside the plot. With 64 tasks on a 480x200

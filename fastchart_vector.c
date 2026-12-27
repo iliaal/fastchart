@@ -14,7 +14,6 @@
 #include "config.h"
 #endif
 
-#include <limits.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -137,30 +136,31 @@ int fastchart_vector_render_to_target(fastchart_vector_obj *self, fastchart_targ
     }
     if (x_vis) {
         char *x_labels[FASTCHART_MAX_TICKS] = {0};
-        int widest = 0;
+        int widest = 0, tallest = 0;
         for (int i = 0; font && draw_labels && i < xr.n_ticks; i++) {
-            int w = 0;
+            int w = 0, h = 0;
             x_labels[i] = fastchart_format_axis_label(
                 t, (fastchart_obj *)self, self->x_axis_label_format,
                 xr.ticks[i], &xr);
             if (x_labels[i] && fastchart_text_measure(
-                    t, font, size, x_labels[i], &w, NULL, NULL, 0) == 0
-                && w > widest) {
-                widest = w;
+                    t, font, size, x_labels[i], &w, &h, NULL, 0) == 0) {
+                if (w > widest) widest = w;
+                if (h > tallest) tallest = h;
             }
         }
-        /* Skip labels that would run into the previous one. */
-        int next_x = INT_MIN;
+        /* Label every stride-th tick, so neighbours stay half a text height apart. */
+        double spacing = (field.x1 - field.x0) / (double)(xr.n_ticks - 1);
+        int stride = 1;
+        while (stride < xr.n_ticks && stride * spacing < widest + tallest / 2) stride++;
         for (int i = 0; i < xr.n_ticks; i++) {
             int x = fastchart_x_to_pixel(xr.ticks[i], &xr, &field);
             fastchart_target_line(t, x, plot.y0, x, plot.y1,
                                   pal.grid, 1, FASTCHART_DASH_SOLID);
             if (!x_labels[i]) continue;
-            if (x >= next_x) {
+            if (i % stride == 0) {
                 fastchart_text_draw(t, font, size, label_color,
                                     x, plot.y1 + (int)(size * 1.4),
                                     FASTCHART_ALIGN_CENTER, x_labels[i], NULL, 0);
-                next_x = x + widest;
             }
             efree(x_labels[i]);
         }
