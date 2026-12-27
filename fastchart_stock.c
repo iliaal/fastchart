@@ -158,7 +158,8 @@ int fastchart_stock_render_to_target(fastchart_stock_obj *self, fastchart_target
     }
 
     fastchart_rect plot;
-    fastchart_axis_ranges ranges = { .y = &yrange };
+    fastchart_time_range time_range = { t_min, t_max, 0 };
+    fastchart_axis_ranges ranges = { .y = &yrange, .time = &time_range };
     fastchart_compute_layout_ex((fastchart_obj *)self, t, 1, 1, NULL, 0,
                                 (const char *const *)self->category_labels,
                                 self->n_category_labels, &ranges, &plot);

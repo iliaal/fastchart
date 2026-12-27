@@ -63,6 +63,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `ParetoChart` left-axis labels get the same room.
 - The first and last X tick labels of `ScatterChart` and horizontal
   `BarChart` get room for the half that extends past the plot.
+- `StockChart` and `GanttChart` no longer cut the last date label at the right
+  edge. Labels wider than a third of the canvas can still run off it.
+- `StockChart` and `GanttChart` date labels rotated by 45 or 90 degrees no
+  longer lose the start of the year at the bottom edge. The plot gets shorter
+  to fit labels up to half as long as the canvas is high.
+- `ParetoChart` percent labels no longer run off the right edge in large fonts.
 
 ## [1.9.1] - 2026-12-23
 

@@ -119,7 +119,14 @@ int fastchart_pareto_render_to_target(fastchart_pareto_obj *self, fastchart_targ
     int plot_x0 = 14 + fastchart_tick_label_width(
         t, (fastchart_obj *)self, font, size, tick_fmt,
         self->y_axis_visible ? &yr : NULL, 60 - 14);
-    int plot_x1 = W - 60;
+    /* The percent labels start 6 px right of the plot. */
+    int pct_w = 0;
+    if (self->y_axis_visible && font
+        && fastchart_text_measure(t, font, size, "100%", &pct_w, NULL, NULL, 0) == 0
+        && pct_w > W / 3) {
+        pct_w = W / 3;
+    }
+    int plot_x1 = W - (pct_w > 60 - 14 ? pct_w + 14 : 60);
     int plot_y0 = top_pad;
     int plot_y1 = H - 48;
     fastchart_apply_plot_rect((fastchart_obj *)self,

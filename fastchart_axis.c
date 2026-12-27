@@ -419,6 +419,12 @@ int fastchart_tick_label_width(fastchart_target_t *t,
     return widest > min_w ? widest : min_w;
 }
 
+/* Defined with the time axis drawer below, whose ticks and labels it measures. */
+static int time_axis_margins(fastchart_target_t *t, const fastchart_obj *chart,
+                             const char *font, double size, int label_h,
+                             const fastchart_time_range *range,
+                             int *left, int *right);
+
 void fastchart_compute_layout_ex(fastchart_obj *chart, fastchart_target_t *t,
                                  int has_y_axis, int has_x_axis,
                                  const char *const *cat_y_labels,
@@ -479,7 +485,10 @@ void fastchart_compute_layout_ex(fastchart_obj *chart, fastchart_target_t *t,
             labeled.y = ranges->y;
             labeled.y2 = ranges->y2;
         }
-        if (chart->x_axis_visible) labeled.x = ranges->x;
+        if (chart->x_axis_visible) {
+            labeled.x = ranges->x;
+            labeled.time = ranges->time;
+        }
     }
 
     int probe_w = 0, probe_h = 0;
@@ -559,6 +568,13 @@ void fastchart_compute_layout_ex(fastchart_obj *chart, fastchart_target_t *t,
         if (left < half) left = half;
         if (right < half) right = half;
     }
+    int time_label_w = 0;
+    if (has_x_axis && probe_ok && labeled.time && labels_drawn) {
+        time_label_w = time_axis_margins(t, chart, axis_font, axis_size,
+                                         probe_h, labeled.time, &left, &right);
+        /* Rotated labels take height instead. Leave the plot some. */
+        if (time_label_w > H / 2) time_label_w = H / 2;
+    }
 
     /* X-axis labels. Horizontal labels reserve one line; rotated
      * labels reserve roughly the label width as height. The
@@ -570,7 +586,7 @@ void fastchart_compute_layout_ex(fastchart_obj *chart, fastchart_target_t *t,
      * and use that instead of the probe. Matches the Y-axis logic
      * above for `cat_y_labels`. */
     if (labels_drawn && has_x_axis && probe_ok) {
-        int x_label_w = probe_w;
+        int x_label_w = time_label_w > probe_w ? time_label_w : probe_w;
         /* The widest-label scan only feeds the rotated (45/90) branches
          * below; the angle-0 branch uses probe_h alone, so skip the scan
          * entirely there. When it does run, stride exactly like
@@ -608,6 +624,8 @@ void fastchart_compute_layout_ex(fastchart_obj *chart, fastchart_target_t *t,
         } else {
             needed = probe_h + tick_mark_len + x_label_pad;
         }
+        /* The time axis draws them a text height below its tick marks. */
+        if (labeled.time && chart->x_axis_label_angle != 0) needed += probe_h;
         bottom += needed;
     }
 
@@ -2583,48 +2601,15 @@ void fastchart_draw_text_annotations(fastchart_target_t *t, fastchart_obj *chart
     } ZEND_HASH_FOREACH_END();
 }
 
-void fastchart_draw_x_axis_time(fastchart_target_t *t, fastchart_obj *chart,
-                                const fastchart_rect *plot,
-                                const fastchart_palette *pal,
-                                zend_long t_min, zend_long t_max)
+/* Most ticks fastchart_draw_x_axis_time() draws. */
+#define TIME_AXIS_MAX_TICKS 64
+
+/* Timestamps of the ticks on a time axis, in order. `*calendar` tells whether
+ * they follow setDateAxisStride(), which also picks the label format. */
+static int time_axis_ticks(const fastchart_obj *chart,
+                           zend_long t_min, zend_long t_max,
+                           zend_long ticks[TIME_AXIS_MAX_TICKS], bool *calendar)
 {
-    if (!chart->x_axis_visible) return;
-    fastchart_target_line(t, plot->x0, plot->y1, plot->x1, plot->y1,
-                          pal->axis, 1, FASTCHART_DASH_SOLID);
-
-    if (t_max <= t_min) return;
-    const char *font = fastchart_resolve_font(chart, FC_FONT_AXIS);
-    if (!font) return;
-
-    double base = chart->font_size > 0 ? chart->font_size : FASTCHART_DEFAULT_FONT_SIZE;
-    double size = fastchart_resolve_font_size(chart, FC_FONT_AXIS, base);
-    int angle = (int)chart->x_axis_label_angle;
-    int label_color = chart->axis_label_color >= 0
-        ? fastchart_target_color_rgb(t, (int)chart->axis_label_color)
-        : pal->text;
-    bool draw_points = (chart->tick_mode & FASTCHART_TICK_POINTS) != 0;
-    bool draw_labels = (chart->tick_mode & FASTCHART_TICK_LABELS) != 0;
-    if (chart->thumbnail_mode) draw_labels = false;
-
-    /* Same measured-ascender rule as numeric/categorical: the
-     * fixed-multiplier heuristic clips into the plot rect when
-     * FreeType's ascender exceeds 1.2 * point-size at the chart's
-     * DPI. */
-    int probe_h_t = 0;
-    if (fastchart_text_measure(t, font, size, "Mg9", NULL, &probe_h_t, NULL, 0) != 0) {
-        probe_h_t = (int)(size * 1.2 * chart_dpi_scale(chart, t));
-    }
-    int label_y;
-    fastchart_align align;
-    if (angle == 0) {
-        label_y = plot->y1 + TICK_MARK_LEN(chart, t) + probe_h_t
-                + (int)(4 * chart_dpi_scale(chart, t));
-        align = FASTCHART_ALIGN_CENTER;
-    } else {
-        label_y = plot->y1 + TICK_MARK_LEN(chart, t) + probe_h_t;
-        align = FASTCHART_ALIGN_RIGHT;
-    }
-
     /* Calendar-aware stride: emit ticks at unit boundaries (week
      * starts, month starts, etc.) instead of evenly-spaced dividers
      * across the range. Reverts to auto-density when every == 0.
@@ -2633,7 +2618,8 @@ void fastchart_draw_x_axis_time(fastchart_target_t *t, fastchart_obj *chart,
      * after a failed break-down would be UB. Fall through to the
      * numeric auto-density path below in that case. */
     struct tm tm_buf;
-    if (chart->date_axis_every > 0 && fc_gmtime((time_t)t_min, &tm_buf)) {
+    *calendar = chart->date_axis_every > 0 && fc_gmtime((time_t)t_min, &tm_buf);
+    if (*calendar) {
         switch (chart->date_axis_unit) {
             case FASTCHART_DATE_DAY:
                 tm_buf.tm_hour = 0; tm_buf.tm_min = 0; tm_buf.tm_sec = 0;
@@ -2696,50 +2682,9 @@ void fastchart_draw_x_axis_time(fastchart_target_t *t, fastchart_obj *chart,
         if (units >= 64.0 * (double)every) {
             every *= (zend_long)fmin(units / (64.0 * (double)every), 1000.0) + 1;
         }
-        int n_emitted = 0;
-        while (cur <= t_max && n_emitted < 64) {
-            int x = fastchart_x_time_to_pixel(plot, (zend_long)cur, t_min, t_max);
-            if (draw_points) {
-                fastchart_target_line(t, x, plot->y1 + 1,
-                                      x, plot->y1 + TICK_MARK_LEN(chart, t),
-                                      pal->axis, 1, FASTCHART_DASH_SOLID);
-            }
-            if (draw_labels) {
-                char fallback[64];
-                char *buf = fallback;
-                if (chart->x_axis_label_format) {
-                    buf = fastchart_format_tick_label(t, chart,
-                        ZSTR_VAL(chart->x_axis_label_format), (double)cur);
-                } else {
-                    struct tm tm_lbl;
-                    if (!fc_gmtime(cur, &tm_lbl)) {
-                        snprintf(buf, sizeof(fallback), "%lld", (long long)cur);
-                    } else if (chart->date_axis_unit == FASTCHART_DATE_QUARTER) {
-                        snprintf(buf, sizeof(fallback), "%d-Q%d",
-                                 tm_lbl.tm_year + 1900,
-                                 (tm_lbl.tm_mon / 3) + 1);
-                    } else {
-                        const char *fmt;
-                        switch (chart->date_axis_unit) {
-                            case FASTCHART_DATE_YEAR:  fmt = "%Y";       break;
-                            case FASTCHART_DATE_MONTH: fmt = "%Y-%m";    break;
-                            default:                   fmt = "%Y-%m-%d"; break;
-                        }
-                        strftime(buf, sizeof(fallback), fmt, &tm_lbl);
-                    }
-                }
-                if (!buf) {
-                    /* Tick channel exhausted: keep the tick mark only. */
-                } else if (angle == 0) {
-                    fastchart_text_draw(t, font, size, label_color,
-                                        x, label_y, align, buf, NULL, 0);
-                } else {
-                    fastchart_text_draw_rotated(t, font, size, label_color,
-                                                x, label_y, align, (double)angle,
-                                                buf, NULL, 0);
-                }
-                if (buf && buf != fallback) efree(buf);
-            }
+        int n = 0;
+        while (cur <= t_max && n < TIME_AXIS_MAX_TICKS) {
+            ticks[n++] = (zend_long)cur;
             for (zend_long e = 0; e < every; e++) {
                 switch (chart->date_axis_unit) {
                     case FASTCHART_DATE_DAY:     tm_buf.tm_mday += 1; break;
@@ -2750,13 +2695,12 @@ void fastchart_draw_x_axis_time(fastchart_target_t *t, fastchart_obj *chart,
                 }
             }
             cur = fc_timegm(&tm_buf);
-            n_emitted++;
         }
-        return;
+        return n;
     }
 
     /* Rotated labels are narrower so they can pack more densely. */
-    const int N = (angle == 0) ? 5 : 8;
+    const int N = (chart->x_axis_label_angle == 0) ? 5 : 8;
     for (int i = 0; i < N; i++) {
         /* Cast each side to double before subtracting (see comment
          * in fastchart_x_time_to_pixel). The intermediate is clamped
@@ -2766,8 +2710,129 @@ void fastchart_draw_x_axis_time(fastchart_target_t *t, fastchart_obj *chart,
         double ts_d = (double)t_min + dt * (double)i / (double)(N - 1);
         if (ts_d < (double)ZEND_LONG_MIN) ts_d = (double)ZEND_LONG_MIN;
         else if (ts_d > FASTCHART_LONG_MAX_AS_DOUBLE) ts_d = FASTCHART_LONG_MAX_AS_DOUBLE;
-        zend_long ts = (zend_long)ts_d;
-        int x = fastchart_x_time_to_pixel(plot, ts, t_min, t_max);
+        ticks[i] = (zend_long)ts_d;
+    }
+    return N;
+}
+
+/* Text of one time axis tick: `fallback`, or an allocated string the caller
+ * frees when setXAxisLabelFormat() is set. NULL once the tick label budget
+ * runs out. */
+static char *time_axis_label(fastchart_target_t *t, const fastchart_obj *chart,
+                             zend_long ts, bool calendar, char fallback[64])
+{
+    if (chart->x_axis_label_format) {
+        /* Numeric format expects a double; pass the timestamp. */
+        return fastchart_format_tick_label(t, chart,
+            ZSTR_VAL(chart->x_axis_label_format), (double)ts);
+    }
+    struct tm tm_lbl;
+    if (!fc_gmtime((time_t)ts, &tm_lbl)) {
+        snprintf(fallback, 64, "%lld", (long long)ts);
+    } else if (calendar && chart->date_axis_unit == FASTCHART_DATE_QUARTER) {
+        snprintf(fallback, 64, "%d-Q%d", tm_lbl.tm_year + 1900,
+                 (tm_lbl.tm_mon / 3) + 1);
+    } else {
+        const char *fmt = "%Y-%m-%d";
+        if (calendar && chart->date_axis_unit == FASTCHART_DATE_YEAR) {
+            fmt = "%Y";
+        } else if (calendar && chart->date_axis_unit == FASTCHART_DATE_MONTH) {
+            fmt = "%Y-%m";
+        }
+        strftime(fallback, 64, fmt, &tm_lbl);
+    }
+    return fallback;
+}
+
+/* Widen the side margins so the time axis labels stay on the canvas, and
+ * return the widest label. The margins count at most a third of the canvas
+ * width per label, or it would squeeze out the plot. */
+static int time_axis_margins(fastchart_target_t *t, const fastchart_obj *chart,
+                             const char *font, double size, int label_h,
+                             const fastchart_time_range *range,
+                             int *left, int *right)
+{
+    int W, H;
+    fastchart_target_get_dims(t, &W, &H);
+    int angle = (int)chart->x_axis_label_angle;
+    int widest = 0;
+    zend_long ticks[TIME_AXIS_MAX_TICKS];
+    bool calendar;
+    int n = time_axis_ticks(chart, range->min, range->max, ticks, &calendar);
+    /* The drawer formats these labels again and pays for them then. */
+    fastchart_label_budget budget = t->tick_labels;
+    for (int i = 0; i < n; i++) {
+        char fallback[64];
+        char *label = time_axis_label(t, chart, ticks[i], calendar, fallback);
+        if (!label) break;
+        int w = 0;
+        int measured = fastchart_text_measure(t, font, size, label, &w, NULL, NULL, 0);
+        if (label != fallback) efree(label);
+        if (measured != 0) continue;
+        if (w > widest) widest = w;
+        if (w > W / 3) w = W / 3;
+
+        /* Level labels are centered on their tick. Rotated ones end there
+         * and run to the left of it (45) or straight down (90). */
+        int before = angle == 0 ? w / 2 + 2
+            : angle == 45 ? (int)((w + label_h) * 0.707) + 2 : 0;
+        int after = angle == 0 ? w / 2 + 2 : 0;
+        fastchart_rect plot = { *left + range->left_pad, 0, W - *right - 1, 0 };
+        int x = fastchart_x_time_to_pixel(&plot, ticks[i], range->min, range->max);
+        if (x < before) *left = before - range->left_pad;
+        if (x + after > W - 1) *right = after;
+    }
+    t->tick_labels = budget;
+    return widest;
+}
+
+void fastchart_draw_x_axis_time(fastchart_target_t *t, fastchart_obj *chart,
+                                const fastchart_rect *plot,
+                                const fastchart_palette *pal,
+                                zend_long t_min, zend_long t_max)
+{
+    if (!chart->x_axis_visible) return;
+    fastchart_target_line(t, plot->x0, plot->y1, plot->x1, plot->y1,
+                          pal->axis, 1, FASTCHART_DASH_SOLID);
+
+    if (t_max <= t_min) return;
+    const char *font = fastchart_resolve_font(chart, FC_FONT_AXIS);
+    if (!font) return;
+
+    double base = chart->font_size > 0 ? chart->font_size : FASTCHART_DEFAULT_FONT_SIZE;
+    double size = fastchart_resolve_font_size(chart, FC_FONT_AXIS, base);
+    int angle = (int)chart->x_axis_label_angle;
+    int label_color = chart->axis_label_color >= 0
+        ? fastchart_target_color_rgb(t, (int)chart->axis_label_color)
+        : pal->text;
+    bool draw_points = (chart->tick_mode & FASTCHART_TICK_POINTS) != 0;
+    bool draw_labels = (chart->tick_mode & FASTCHART_TICK_LABELS) != 0;
+    if (chart->thumbnail_mode) draw_labels = false;
+
+    /* Same measured-ascender rule as numeric/categorical: the
+     * fixed-multiplier heuristic clips into the plot rect when
+     * FreeType's ascender exceeds 1.2 * point-size at the chart's
+     * DPI. */
+    int probe_h_t = 0;
+    if (fastchart_text_measure(t, font, size, "Mg9", NULL, &probe_h_t, NULL, 0) != 0) {
+        probe_h_t = (int)(size * 1.2 * chart_dpi_scale(chart, t));
+    }
+    int label_y;
+    fastchart_align align;
+    if (angle == 0) {
+        label_y = plot->y1 + TICK_MARK_LEN(chart, t) + probe_h_t
+                + (int)(4 * chart_dpi_scale(chart, t));
+        align = FASTCHART_ALIGN_CENTER;
+    } else {
+        label_y = plot->y1 + TICK_MARK_LEN(chart, t) + probe_h_t;
+        align = FASTCHART_ALIGN_RIGHT;
+    }
+
+    zend_long ticks[TIME_AXIS_MAX_TICKS];
+    bool calendar;
+    int n = time_axis_ticks(chart, t_min, t_max, ticks, &calendar);
+    for (int i = 0; i < n; i++) {
+        int x = fastchart_x_time_to_pixel(plot, ticks[i], t_min, t_max);
         if (draw_points) {
             fastchart_target_line(t, x, plot->y1 + 1,
                                   x, plot->y1 + TICK_MARK_LEN(chart, t),
@@ -2776,21 +2841,9 @@ void fastchart_draw_x_axis_time(fastchart_target_t *t, fastchart_obj *chart,
         if (!draw_labels) continue;
 
         char fallback[64];
-        char *buf = fallback;
-        if (chart->x_axis_label_format) {
-            /* Numeric format expects a double; pass the timestamp. */
-            buf = fastchart_format_tick_label(t, chart,
-                ZSTR_VAL(chart->x_axis_label_format), (double)ts);
-            if (!buf) continue;
-        } else {
-            struct tm tm_buf;
-            if (fc_gmtime((time_t)ts, &tm_buf)) {
-                strftime(buf, sizeof(fallback), "%Y-%m-%d", &tm_buf);
-            } else {
-                snprintf(buf, sizeof(fallback), "%lld", (long long)ts);
-            }
-        }
-
+        char *buf = time_axis_label(t, chart, ticks[i], calendar, fallback);
+        /* Tick channel exhausted: keep the tick mark only. */
+        if (!buf) continue;
         if (angle == 0) {
             fastchart_text_draw(t, font, size, label_color,
                                 x, label_y, align, buf, NULL, 0);

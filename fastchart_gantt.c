@@ -96,15 +96,12 @@ int fastchart_gantt_render_to_target(fastchart_gantt_obj *self, fastchart_target
     }
 
     /* Palette is initialized before compute_layout here, the reverse of
-     * fastchart_render_cartesian_setup. Gantt interleaves task-label width
-     * measurement and the bars-rect derivation between layout and
-     * draw_frame, so it can't fold into that helper. */
+     * fastchart_render_cartesian_setup. Gantt measures the task labels for
+     * the layout and derives the bars rect between layout and draw_frame,
+     * so it can't fold into that helper. */
     fastchart_palette pal;
     fastchart_palette_init(t, (int)self->theme, &pal);
     fastchart_palette_apply_overrides(t, (fastchart_obj *)self, &pal);
-
-    fastchart_rect plot;
-    fastchart_compute_layout((fastchart_obj *)self, t, 1, 1, NULL, 0, &plot);
 
     int label_pad = 0;
     if (self->gantt_show_labels) {
@@ -123,6 +120,12 @@ int fastchart_gantt_render_to_target(fastchart_gantt_obj *self, fastchart_target
             label_pad = max_w + 12;
         }
     }
+    fastchart_rect plot;
+    fastchart_time_range time_range = { t_min, t_max, label_pad };
+    fastchart_axis_ranges ranges = { .time = &time_range };
+    fastchart_compute_layout_ex((fastchart_obj *)self, t, 1, 1, NULL, 0,
+                                (const char *const *)self->category_labels,
+                                self->n_category_labels, &ranges, &plot);
     fastchart_rect bars = plot;
     bars.x0 += label_pad;
     /* A single long task name can measure wider than the plot,
