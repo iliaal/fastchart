@@ -26,15 +26,15 @@ foreach ([
         && $ys[0] - $ys[2] > 100 ? "OK\n" : "FAIL\n";
 }
 
-foreach ([1, -1] as $sign) {
+foreach ([[0.1 + 0.2, 0.3], [-0.3, -0.1 - 0.2], [1e-306, 1.0000000000000002e-306]] as $data) {
     $svg = (new FastChart\LineChart(400, 300))
         ->setPlotRect(50, 20, 350, 250)
-        ->setSeries([$sign * 1e-306, $sign * 1.0000000000000002e-306])->renderSvg();
+        ->setSeries($data)->renderSvg();
     preg_match('/<polyline points="([^"]+)"/', $svg, $match);
     $points = array_map(fn($p) => array_map('intval', explode(',', $p)),
         explode(' ', trim($match[1] ?? '')));
     $ys = array_column($points, 1);
-    echo 'adjacent endpoints: ', count($ys) === 2 && abs($ys[0] - $ys[1]) === 230
+    echo 'rounding noise: ', count($ys) === 2 && $ys[0] === $ys[1]
         ? "OK\n" : "FAIL\n";
 }
 
@@ -58,8 +58,9 @@ mixed: OK
 subnormal positive: OK
 subnormal negative: OK
 subnormal mixed: OK
-adjacent endpoints: OK
-adjacent endpoints: OK
+rounding noise: OK
+rounding noise: OK
+rounding noise: OK
 scatter both axes: OK
 constant finite: OK
 constant finite: OK

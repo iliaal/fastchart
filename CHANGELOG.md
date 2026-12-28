@@ -11,9 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Automatic linear axes preserve distinct finite ranges with spans below
   `1e-12`, including subnormal spans, instead of collapsing them to a 0 to 1
-  axis, and pad equal nonzero values below `1e-12` around their value.
-  Near-constant series whose values differ by floating-point rounding below
-  `1e-12` now autoscale to that span rather than flattening.
+  axis, and pad equal nonzero values below `1e-12` around their value. A span
+  that is also below `1e-12` of the values themselves, such as rounding noise
+  in `[0.1 + 0.2, 0.3]`, is still drawn flat.
 - Automatic linear axis tick generation stops when floating-point addition
   stalls at a large offset or across a power-of-two boundary, or overflows
   near `PHP_FLOAT_MAX`, falling back to distinct endpoint ticks instead of

@@ -15,11 +15,6 @@ use FastChart\Chart;
 foreach ([
     'positive offset' => [1e15, 1e15 + 0.25],
     'negative offset' => [-1e15, -1e15 + 0.25],
-    'positive tiny offset' => [1e-300, 1.0000000000000002e-300],
-    'negative tiny offset' => [-1.0000000000000002e-300, -1e-300],
-    'positive rounded bounds' => [1e-306, 1.0000000000000002e-306],
-    'negative rounded bounds' => [-1.0000000000000002e-306, -1e-306],
-    'pow2 unit crossing' => [1.0 - 2 * 1.1102230246251565e-16, 1.0 + 2 * 2.220446049250313e-16],
     'pow2 large crossing' => [1125899906842624.0 - 0.25, 1125899906842624.0 + 0.5],
 ] as $name => [$min, $max]) {
     $svg = (new FastChart\LineChart(600, 400))
@@ -54,10 +49,5 @@ echo 'near DBL_MAX: ', $strict && $values[0] <= 1.78e308 && end($values) >= 1.79
 --EXPECT--
 positive offset: OK
 negative offset: OK
-positive tiny offset: OK
-negative tiny offset: OK
-positive rounded bounds: OK
-negative rounded bounds: OK
-pow2 unit crossing: OK
 pow2 large crossing: OK
 near DBL_MAX: OK

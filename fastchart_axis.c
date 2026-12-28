@@ -690,7 +690,9 @@ void fastchart_value_range_compute(double dmin, double dmax,
     if (!isfinite(dmin) || !isfinite(dmax) || dmin > dmax) {
         dmin = 0.0;
         dmax = 1.0;
-	} else if (dmin == dmax) {
+	} else if (dmin == dmax || (dmax - dmin < 1e-12
+            && dmax - dmin <= 1e-12 * fmax(fabs(dmin), fabs(dmax)))) {
+        /* Rounding noise around one value is drawn as a constant. */
         if (dmin == 0.0) {
             dmax = 1.0;
         } else {
