@@ -690,13 +690,18 @@ void fastchart_value_range_compute(double dmin, double dmax,
     if (!isfinite(dmin) || !isfinite(dmax) || dmin > dmax) {
         dmin = 0.0;
         dmax = 1.0;
-	} else if (isfinite(dmax - dmin) && dmax - dmin < 1e-12) {
-        if (fabs(dmin) < 1e-12) {
+	} else if (dmin == dmax || (dmax - dmin < 1e-12
+            && dmax - dmin <= 1e-12 * fmax(fabs(dmin), fabs(dmax)))) {
+        /* Rounding noise around one value is drawn as a constant. */
+        if (dmin == 0.0) {
             dmax = 1.0;
         } else {
             double pad = fabs(dmin) * 0.1;
 			double padded_min = dmin - pad;
 			double padded_max = dmax + pad;
+            /* A subnormal constant can have a zero rounded padding. */
+            if (padded_min == dmin) padded_min = nextafter(dmin, -INFINITY);
+            if (padded_max == dmax) padded_max = nextafter(dmax, INFINITY);
 
 			if (isfinite(padded_min)) dmin = padded_min;
 			if (isfinite(padded_max)) dmax = padded_max;
@@ -716,6 +721,12 @@ void fastchart_value_range_compute(double dmin, double dmax,
     double rough_step = range / (double)(target_ticks - 1);
     double mag = isfinite(rough_step) && rough_step > 0
         ? pow(10.0, floor(log10(rough_step))) : 1.0;
+    /* A subnormal span can underflow when divided or rounded to a
+     * decimal decade. Its literal endpoints still map to distinct pixels. */
+    if (rough_step <= 0.0 || mag <= 0.0) {
+        fastchart_value_range_compute_indexed(dmin, dmax, 2, out);
+        return;
+    }
     double norm = (isfinite(mag) && mag > 0) ? rough_step / mag : 1.0;
     double step;
     if      (norm < 1.5)  step = 1.0  * mag;
@@ -731,18 +742,35 @@ void fastchart_value_range_compute(double dmin, double dmax,
 		return;
     }
 
+    /* Decimal rounding can move a bound inward by one binary ULP. */
+    nice_min = fmin(nice_min, dmin);
+    nice_max = fmax(nice_max, dmax);
+
     out->min = nice_min;
     out->max = nice_max;
     out->tick_step = step;
     out->log_scale = 0;
     out->n_ticks = 0;
 
+    bool stalled = false;
     for (double v = nice_min;
-         v <= nice_max + step * 0.5 && out->n_ticks < FASTCHART_MAX_TICKS;
-         v += step) {
+         (v <= nice_max || (isfinite(v - nice_max) && v - nice_max <= step * 0.5))
+         && out->n_ticks < FASTCHART_MAX_TICKS;) {
         out->ticks[out->n_ticks++] = fastchart_snap_zero_tick(v, step);
+        double next = v + step;
+        /* Stop on overflow near DBL_MAX, or when a step smaller than the local
+         * ULP rounds back to v. Fall back to the endpoints if addition stalled
+         * before reaching nice_max (for example across a power-of-2 boundary). */
+        if (!isfinite(next) || next <= v) {
+            if (v < nice_max
+                    && (!isfinite(nice_max - v) || nice_max - v > step * 0.5)) {
+                stalled = true;
+            }
+            break;
+        }
+        v = next;
     }
-    if (out->n_ticks < 2) {
+    if (stalled || out->n_ticks < 2) {
         out->ticks[0] = nice_min;
         out->ticks[1] = nice_max;
         out->n_ticks = 2;
@@ -1398,7 +1426,9 @@ static int decimal_exponent(double value)
 /* Significant digits needed for a nice step such as 2.5e300 or 2e-9. */
 static int step_significant_digits(double step)
 {
-    double mantissa = step / pow(10.0, decimal_exponent(step));
+    double scale = pow(10.0, decimal_exponent(step));
+    if (!isfinite(scale) || scale <= 0.0) return 17;
+    double mantissa = step / scale;
     for (int digits = 1; digits < 17; digits++) {
         double scaled = mantissa * pow(10.0, digits - 1);
         if (fabs(scaled - round(scaled)) <= 1e-9 * (scaled + 1.0)) return digits;

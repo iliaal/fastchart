@@ -9,6 +9,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `VectorChart` X tick labels keep a gap of at least half a text height. Where
+  they don't all fit, every second or third tick is labeled, or fewer.
+- The `setYAxisRange()` docs say when a forced maximum is labeled. `ParetoChart`
+  has followed the same rule since 1.9.2: `setYAxisRange(null, 45)` reads 0 to
+  40 by 10, where it read 0, 9, 18, 27, 36, 45 before.
+
+## [1.9.2] - 2026-12-28
+
+### Fixed
+
+- Automatic linear axes preserve distinct finite ranges with spans below
+  `1e-12`, including subnormal spans, instead of collapsing them to a 0 to 1
+  axis, and pad equal nonzero values below `1e-12` around their value. A span
+  that is also below `1e-12` of the values themselves, such as rounding noise
+  in `[0.1 + 0.2, 0.3]`, is still drawn flat.
+- Automatic linear axis tick generation stops when floating-point addition
+  stalls at a large offset or across a power-of-two boundary, or overflows
+  near `PHP_FLOAT_MAX`, falling back to distinct endpoint ticks instead of
+  repeating ticks, truncating the upper axis, or emitting `INF`.
 - `PieChart` image-map links stay with their slices when `setSlices()` skips
   an entry, such as a zero. With values 10, 0 and 5, the third slice got the
   second link, and `getImageMapAreas()` gave it index 1.
@@ -42,16 +61,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `ParetoChart` labels its left axis with the values that the gridlines mark.
   An axis up to 4 read 0, 1, 2, 2, 3, 4. `setYAxisRange()` intervals and
   `setYAxisLabelFormat()` now apply to it too.
-- `ParetoChart` no longer labels a forced maximum that is off the tick grid, as
-  on other value charts: `setYAxisRange(null, 45)` reads 0 to 40 by 10, where it
-  read 0, 9, 18, 27, 36, 45. An interval that reaches it, such as 15, labels it.
 - `VectorChart` gridlines and tick labels line up with the arrows. On a
   560x520 chart with a 0 to 10 grid, the arrow at (0, 0) was drawn closer to
   the 2 labels than to the 0 labels.
 - `VectorChart` tick labels keep their digits (1000001, not 1.0e+6) and follow
   `setXAxisLabelFormat()` and `setYAxisLabelFormat()`.
-- `VectorChart` X tick labels keep a gap of at least half a text height. Where
-  they don't all fit, every second or third tick is labeled, or fewer.
 - Numeric axes label zero as `0.0` instead of `-0.0` on ranges such as
   -0.6 to 0.6.
 - `GanttChart` keeps every row inside the plot. With 64 tasks on a 480x200
@@ -1934,7 +1948,8 @@ JPEG quality). 118 / 118 phpts pass.
 ### Added
 - Initial public release of fastchart.
 
-[Unreleased]: https://github.com/iliaal/fastchart/compare/1.9.1...HEAD
+[Unreleased]: https://github.com/iliaal/fastchart/compare/1.9.2...HEAD
+[1.9.2]: https://github.com/iliaal/fastchart/releases/tag/1.9.2
 [1.9.1]: https://github.com/iliaal/fastchart/releases/tag/1.9.1
 [1.9.0]: https://github.com/iliaal/fastchart/releases/tag/1.9.0
 [1.8.1]: https://github.com/iliaal/fastchart/releases/tag/1.8.1
