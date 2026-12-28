@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `BubbleChart` draws the numbers, tick marks and gridlines of its X axis. It
+  drew only the axis line and ignored `setXAxisLabelFormat()`.
+- `BubbleChart` with `setZeroShelf(true)` marks x = 0 as well as y = 0.
+
+## [1.9.2] - 2026-12-28
+
+### Fixed
+
 - Automatic linear axes preserve distinct finite ranges with spans below
   `1e-12`, including subnormal spans, instead of collapsing them to a 0 to 1
   axis, and pad equal nonzero values below `1e-12` around their value. A span
@@ -66,9 +74,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   after its dependency ends. They ran back across the task's bar.
 - `GanttChart` dependency arrows end at a milestone's diamond, not at its
   `start`, and leave from the diamond's edge instead of its center.
-- `BubbleChart` draws the numbers, tick marks and gridlines of its X axis. It
-  drew only the axis line and ignored `setXAxisLabelFormat()`.
-- `BubbleChart` with `setZeroShelf(true)` marks x = 0 as well as y = 0.
 - Wide Y tick labels, such as 500000000 or $250000.00, no longer lose their
   first digits at the canvas edge. The plot gets narrower to fit them, up to
   a third of the canvas per axis. This includes the right axis.
@@ -1941,7 +1946,8 @@ JPEG quality). 118 / 118 phpts pass.
 ### Added
 - Initial public release of fastchart.
 
-[Unreleased]: https://github.com/iliaal/fastchart/compare/1.9.1...HEAD
+[Unreleased]: https://github.com/iliaal/fastchart/compare/1.9.2...HEAD
+[1.9.2]: https://github.com/iliaal/fastchart/releases/tag/1.9.2
 [1.9.1]: https://github.com/iliaal/fastchart/releases/tag/1.9.1
 [1.9.0]: https://github.com/iliaal/fastchart/releases/tag/1.9.0
 [1.8.1]: https://github.com/iliaal/fastchart/releases/tag/1.8.1
