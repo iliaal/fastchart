@@ -73,9 +73,11 @@ int fastchart_vector_render_to_target(fastchart_vector_obj *self, fastchart_targ
     fastchart_value_range_compute(ymin, ymax, 5, &yr);
 
     /* Tick labels use the AXIS font role (setAxisFont), matching the shared
-     * axis renderer, and are suppressed in thumbnail mode like every other
-     * chart. VectorChart hand-rolls its axis so it must honor both here. */
-    int draw_labels = !((fastchart_obj *)self)->thumbnail_mode;
+     * axis renderer, and are suppressed in thumbnail mode and by
+     * setTickMode() like there. VectorChart hand-rolls its axis so it must
+     * honor all three here. */
+    int draw_labels = !self->thumbnail_mode
+        && (self->tick_mode & FASTCHART_TICK_LABELS);
     int x_vis = ((fastchart_obj *)self)->x_axis_visible;
     int y_vis = ((fastchart_obj *)self)->y_axis_visible;
     const char *font = fastchart_resolve_font((fastchart_obj *)self, FC_FONT_AXIS);
@@ -92,8 +94,12 @@ int fastchart_vector_render_to_target(fastchart_vector_obj *self, fastchart_targ
             yr.ticks[i], &yr);
     }
     fastchart_rect plot;
-    fastchart_compute_layout((fastchart_obj *)self, t, 1, 1,
-                             (const char *const *)y_labels, n_y_labels, &plot);
+    /* Rotated X labels need their own height below the plot. */
+    int angle = (int)self->x_axis_label_angle;
+    fastchart_axis_ranges ranges = { .x = &xr };
+    fastchart_compute_layout_ex((fastchart_obj *)self, t, 1, 1,
+                                (const char *const *)y_labels, n_y_labels,
+                                NULL, 0, angle ? &ranges : NULL, &plot);
 
     fastchart_target_rect(t, plot.x0, plot.y0,
                           plot.x1 - plot.x0 + 1, plot.y1 - plot.y0 + 1,
@@ -148,6 +154,16 @@ int fastchart_vector_render_to_target(fastchart_vector_obj *self, fastchart_targ
                 if (h > tallest) tallest = h;
             }
         }
+        int label_y = plot.y1 + (int)(size * 1.4);
+        fastchart_align align = FASTCHART_ALIGN_CENTER;
+        int spacing = widest + tallest / 2;
+        if (angle) {
+            fastchart_x_label_anchor(t, (fastchart_obj *)self, &plot, tallest,
+                                     &label_y, &align);
+            /* Parallel lines of text, so their height is what must fit. */
+            spacing = tallest + tallest / 2;
+            if (angle == 45) spacing = (int)(spacing * 1.415) + 1;
+        }
         /* Label every stride-th tick, so neighbours stay half a text height
          * apart. Ticks near 2^52 round to whole numbers, so measure each gap. */
         int x_px[FASTCHART_MAX_TICKS];
@@ -156,7 +172,7 @@ int fastchart_vector_render_to_target(fastchart_vector_obj *self, fastchart_targ
         }
         int stride = 1;
         for (int i = stride; i < xr.n_ticks; i += stride) {
-            if (x_px[i] - x_px[i - stride] < widest + tallest / 2) {
+            if (x_px[i] - x_px[i - stride] < spacing) {
                 stride++;
                 i = 0;
             }
@@ -166,9 +182,9 @@ int fastchart_vector_render_to_target(fastchart_vector_obj *self, fastchart_targ
                                   pal.grid, 1, FASTCHART_DASH_SOLID);
             if (!x_labels[i]) continue;
             if (i % stride == 0) {
-                fastchart_text_draw(t, font, size, label_color,
-                                    x_px[i], plot.y1 + (int)(size * 1.4),
-                                    FASTCHART_ALIGN_CENTER, x_labels[i], NULL, 0);
+                fastchart_draw_x_label(t, (fastchart_obj *)self, font, size,
+                                       label_color, x_px[i], label_y, align,
+                                       x_labels[i]);
             }
             efree(x_labels[i]);
         }

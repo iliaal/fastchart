@@ -389,14 +389,14 @@ void fastchart_compute_layout(fastchart_obj *chart, fastchart_target_t *t,
                                 chart->n_category_labels, NULL, out_plot);
 }
 
-int fastchart_tick_label_width(fastchart_target_t *t,
-                               const fastchart_obj *chart,
-                               const char *font, double size,
-                               const zend_string *format,
-                               const fastchart_value_range *range, int min_w)
+/* Width of the widest tick label of `range`. */
+static int widest_tick_label(fastchart_target_t *t, const fastchart_obj *chart,
+                             const char *font, double size,
+                             const zend_string *format,
+                             const fastchart_value_range *range)
 {
-    if (!range || !font) return min_w;
-    int widest = min_w;
+    if (!range || !font) return 0;
+    int widest = 0;
     /* The drawer formats these labels again and pays for them then. */
     fastchart_label_budget budget = t->tick_labels;
     for (int i = 0; i < range->n_ticks; i++) {
@@ -411,7 +411,16 @@ int fastchart_tick_label_width(fastchart_target_t *t,
         efree(label);
     }
     t->tick_labels = budget;
+    return widest;
+}
 
+int fastchart_tick_label_width(fastchart_target_t *t,
+                               const fastchart_obj *chart,
+                               const char *font, double size,
+                               const zend_string *format,
+                               const fastchart_value_range *range, int min_w)
+{
+    int widest = widest_tick_label(t, chart, font, size, format, range);
     /* A label wider than this would squeeze out the plot. */
     int W, H;
     fastchart_target_get_dims(t, &W, &H);
@@ -560,13 +569,25 @@ void fastchart_compute_layout_ex(fastchart_obj *chart, fastchart_target_t *t,
     }
 
     /* The first and last ticks of a numeric X axis can sit on the plot
-     * edges, so half of their centered labels extends past them. */
+     * edges, so half of their centered labels extends past them. Labels at
+     * 45 degrees end at their tick and run down to the left of it. */
+    int tick_label_w = 0;
     if (labels_drawn && has_x_axis && labeled.x) {
-        int half = fastchart_tick_label_width(
-                       t, chart, axis_font, axis_size,
-                       chart->x_axis_label_format, labeled.x, 0) / 2 + 2;
-        if (left < half) left = half;
-        if (right < half) right = half;
+        int angle = (int)chart->x_axis_label_angle;
+        tick_label_w = widest_tick_label(t, chart, axis_font, axis_size,
+                                         chart->x_axis_label_format, labeled.x);
+        if (angle == 0) {
+            int half = (tick_label_w < W / 3 ? tick_label_w : W / 3) / 2 + 2;
+            if (left < half) left = half;
+            if (right < half) right = half;
+        } else if (angle == 45) {
+            int before = (int)((tick_label_w + probe_h) * 0.707) + 2;
+            if (before > W / 3) before = W / 3;
+            if (left < before) left = before;
+        }
+        /* Leave the plot about half of the canvas height. */
+        int most = angle == 45 ? (int)(H * 0.707) : H / 2;
+        if (tick_label_w > most) tick_label_w = most;
     }
     int time_label_w = 0;
     if (has_x_axis && probe_ok && labeled.time && labels_drawn) {
@@ -587,13 +608,16 @@ void fastchart_compute_layout_ex(fastchart_obj *chart, fastchart_target_t *t,
      * above for `cat_y_labels`. */
     if (labels_drawn && has_x_axis && probe_ok) {
         int x_label_w = time_label_w > probe_w ? time_label_w : probe_w;
+        if (tick_label_w > x_label_w) x_label_w = tick_label_w;
         /* The widest-label scan only feeds the rotated (45/90) branches
          * below; the angle-0 branch uses probe_h alone, so skip the scan
          * entirely there. When it does run, stride exactly like
          * fastchart_draw_x_axis_categorical (rotated -> max_visible 30,
          * times the user stride) so only labels that will actually be
-         * drawn are measured; a strided-out label can't clip. */
+         * drawn are measured; a strided-out label can't clip. A numeric X
+         * axis draws none: horizontal bars have theirs on the Y axis. */
         if (chart->x_axis_label_angle != 0
+            && !(ranges && ranges->x)
             && cat_x_labels && n_cat_x_labels > 0
             && axis_font) {
             int n = n_cat_x_labels;
@@ -1702,6 +1726,45 @@ int fastchart_x_categorical_center(const fastchart_rect *plot, int idx, int n)
     return plot->x0 + (int)(step * (idx + 0.5));
 }
 
+void fastchart_x_label_anchor(const fastchart_target_t *t,
+                              const fastchart_obj *chart,
+                              const fastchart_rect *plot, int label_h,
+                              int *y, fastchart_align *align)
+{
+    int below_tick = plot->y1 + TICK_MARK_LEN(chart, t);
+    int gap = (int)(4 * chart_dpi_scale(chart, t));
+    *align = FASTCHART_ALIGN_RIGHT;
+    if (chart->x_axis_label_angle == 0) {
+        *y = below_tick + label_h + gap;
+        *align = FASTCHART_ALIGN_CENTER;
+    } else if (chart->x_axis_label_angle == 45) {
+        /* Right-aligned rotated text ends at the anchor and extends
+         * down-left into the reserved margin; only the end character's
+         * rotated ascender pokes back up toward the plot, by
+         * sin(45°) * ascender. */
+        *y = below_tick + (int)((double)label_h * 0.707) + 2;
+    } else { /* 90 */
+        /* Vertical label hangs fully downward from the anchor; its
+         * ascender projects horizontally, so only breathing room is
+         * needed below the tick. */
+        *y = below_tick + gap;
+    }
+}
+
+void fastchart_draw_x_label(fastchart_target_t *t, const fastchart_obj *chart,
+                            const char *font, double size, int color,
+                            int x, int y, fastchart_align align,
+                            const char *text)
+{
+    if (chart->x_axis_label_angle == 0) {
+        fastchart_text_draw(t, font, size, color, x, y, align, text, NULL, 0);
+    } else {
+        fastchart_text_draw_rotated(t, font, size, color, x, y, align,
+                                    (double)chart->x_axis_label_angle,
+                                    text, NULL, 0);
+    }
+}
+
 void fastchart_draw_x_axis_numeric(fastchart_target_t *t, fastchart_obj *chart,
                                    const fastchart_rect *plot,
                                    const fastchart_palette *pal,
@@ -1733,8 +1796,9 @@ void fastchart_draw_x_axis_numeric(fastchart_target_t *t, fastchart_obj *chart,
     if (fastchart_text_measure(t, font, size, "Mg9", NULL, &probe_h, NULL, 0) != 0) {
         probe_h = (int)(size * 1.2 * chart_dpi_scale(chart, t));
     }
-    int label_y_base = plot->y1 + TICK_MARK_LEN(chart, t) + probe_h
-                     + (int)(4 * chart_dpi_scale(chart, t));
+    int label_y;
+    fastchart_align align;
+    fastchart_x_label_anchor(t, chart, plot, probe_h, &label_y, &align);
 
     for (int i = 0; i < range->n_ticks; i++) {
         double v = range->ticks[i];
@@ -1753,10 +1817,8 @@ void fastchart_draw_x_axis_numeric(fastchart_target_t *t, fastchart_obj *chart,
         char *buf = fastchart_format_axis_label(
             t, chart, chart->x_axis_label_format, v, range);
         if (!buf) continue;
-        int label_y = label_y_base;
-        fastchart_text_draw(t, font, size, label_color,
-                            x, label_y, FASTCHART_ALIGN_CENTER,
-                            buf, NULL, 0);
+        fastchart_draw_x_label(t, chart, font, size, label_color,
+                               x, label_y, align, buf);
         efree(buf);
     }
 
@@ -1874,26 +1936,7 @@ void fastchart_draw_x_axis_categorical(fastchart_target_t *t, fastchart_obj *cha
     }
     int label_y;
     fastchart_align align;
-    if (angle == 0) {
-        label_y = plot->y1 + TICK_MARK_LEN(chart, t) + probe_h_x
-                + (int)(4 * chart_dpi_scale(chart, t));
-        align = FASTCHART_ALIGN_CENTER;
-    } else if (angle == 45) {
-        /* Right-aligned rotated text ends at the anchor and extends
-         * down-left into the reserved margin; only the end character's
-         * rotated ascender pokes back up toward the plot, by
-         * sin(45°) * ascender. */
-        label_y = plot->y1 + TICK_MARK_LEN(chart, t)
-                + (int)((double)probe_h_x * 0.707) + 2;
-        align = FASTCHART_ALIGN_RIGHT;
-    } else { /* 90 */
-        /* Vertical label hangs fully downward from the anchor; its
-         * ascender projects horizontally, so only breathing room is
-         * needed below the tick. */
-        label_y = plot->y1 + TICK_MARK_LEN(chart, t)
-                + (int)(4 * chart_dpi_scale(chart, t));
-        align = FASTCHART_ALIGN_RIGHT;
-    }
+    fastchart_x_label_anchor(t, chart, plot, probe_h_x, &label_y, &align);
     /* Last-resort clamp: if the rotated-label anchor still falls below the
      * canvas (margin reservation can't expand a too-small canvas), pin it just
      * inside the bottom edge. The label body may still clip on a canvas shorter
@@ -1924,14 +1967,8 @@ void fastchart_draw_x_axis_categorical(fastchart_target_t *t, fastchart_obj *cha
             snprintf(fallback, sizeof(fallback), "%d", i);
             txt = fallback;
         }
-        if (angle == 0) {
-            fastchart_text_draw(t, font, size, label_color,
-                                x, label_y, align, txt, NULL, 0);
-        } else {
-            fastchart_text_draw_rotated(t, font, size, label_color,
-                                        x, label_y, align, (double)angle,
-                                        txt, NULL, 0);
-        }
+        fastchart_draw_x_label(t, chart, font, size, label_color,
+                               x, label_y, align, txt);
     }
 }
 
@@ -2880,14 +2917,8 @@ void fastchart_draw_x_axis_time(fastchart_target_t *t, fastchart_obj *chart,
         char *buf = time_axis_label(t, chart, ticks[i], calendar, fallback);
         /* Tick channel exhausted: keep the tick mark only. */
         if (!buf) continue;
-        if (angle == 0) {
-            fastchart_text_draw(t, font, size, label_color,
-                                x, label_y, align, buf, NULL, 0);
-        } else {
-            fastchart_text_draw_rotated(t, font, size, label_color,
-                                        x, label_y, align, (double)angle,
-                                        buf, NULL, 0);
-        }
+        fastchart_draw_x_label(t, chart, font, size, label_color,
+                               x, label_y, align, buf);
         if (buf != fallback) efree(buf);
     }
 }
