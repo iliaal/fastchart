@@ -25,7 +25,7 @@ function step(string $file, string $name): string {
 }
 $steps = [
     'optional' => step($root . '/.github/workflows/tests.yml', 'Verify SVG-only runtime and exact codec errors'),
-    'static' => step($root . '/.github/workflows/release-linux.yml', 'Verify codec libs are static (Linux)'),
+    'static' => step($root . '/.github/workflows/release-linux-build.yml', 'Verify codec libs are static (Linux)'),
 ];
 $cases = [
     'clean' => [" 0 (NEEDED) Shared library: [libc.so.6]\n", 0, true, true],
