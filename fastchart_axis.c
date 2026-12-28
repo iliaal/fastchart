@@ -690,13 +690,16 @@ void fastchart_value_range_compute(double dmin, double dmax,
     if (!isfinite(dmin) || !isfinite(dmax) || dmin > dmax) {
         dmin = 0.0;
         dmax = 1.0;
-	} else if (isfinite(dmax - dmin) && dmax - dmin < 1e-12) {
-        if (fabs(dmin) < 1e-12) {
+	} else if (dmin == dmax) {
+        if (dmin == 0.0) {
             dmax = 1.0;
         } else {
             double pad = fabs(dmin) * 0.1;
 			double padded_min = dmin - pad;
 			double padded_max = dmax + pad;
+            /* A subnormal constant can have a zero rounded padding. */
+            if (padded_min == dmin) padded_min = nextafter(dmin, -INFINITY);
+            if (padded_max == dmax) padded_max = nextafter(dmax, INFINITY);
 
 			if (isfinite(padded_min)) dmin = padded_min;
 			if (isfinite(padded_max)) dmax = padded_max;
@@ -716,6 +719,12 @@ void fastchart_value_range_compute(double dmin, double dmax,
     double rough_step = range / (double)(target_ticks - 1);
     double mag = isfinite(rough_step) && rough_step > 0
         ? pow(10.0, floor(log10(rough_step))) : 1.0;
+    /* A subnormal span can underflow when divided or rounded to a
+     * decimal decade. Its literal endpoints still map to distinct pixels. */
+    if (rough_step <= 0.0 || mag <= 0.0) {
+        fastchart_value_range_compute_indexed(dmin, dmax, 2, out);
+        return;
+    }
     double norm = (isfinite(mag) && mag > 0) ? rough_step / mag : 1.0;
     double step;
     if      (norm < 1.5)  step = 1.0  * mag;
@@ -730,6 +739,10 @@ void fastchart_value_range_compute(double dmin, double dmax,
 		fastchart_value_range_compute_indexed(dmin, dmax, target_ticks, out);
 		return;
     }
+
+    /* Decimal rounding can move a bound inward by one binary ULP. */
+    nice_min = fmin(nice_min, dmin);
+    nice_max = fmax(nice_max, dmax);
 
     out->min = nice_min;
     out->max = nice_max;
@@ -1398,7 +1411,9 @@ static int decimal_exponent(double value)
 /* Significant digits needed for a nice step such as 2.5e300 or 2e-9. */
 static int step_significant_digits(double step)
 {
-    double mantissa = step / pow(10.0, decimal_exponent(step));
+    double scale = pow(10.0, decimal_exponent(step));
+    if (!isfinite(scale) || scale <= 0.0) return 17;
+    double mantissa = step / scale;
     for (int digits = 1; digits < 17; digits++) {
         double scaled = mantissa * pow(10.0, digits - 1);
         if (fabs(scaled - round(scaled)) <= 1e-9 * (scaled + 1.0)) return digits;
