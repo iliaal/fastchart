@@ -14,6 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The `setYAxisRange()` docs say when a forced maximum is labeled. `ParetoChart`
   has followed the same rule since 1.9.2: `setYAxisRange(null, 45)` reads 0 to
   40 by 10, where it read 0, 9, 18, 27, 36, 45 before.
+- `StockChart` and `GanttChart` no longer cut the last date label at the right
+  edge. Labels wider than a third of the canvas can still run off it.
+- `StockChart` and `GanttChart` date labels rotated by 45 or 90 degrees no
+  longer lose the start of the year at the bottom edge. The plot gets shorter
+  to fit labels up to half as long as the canvas is high.
+- `ParetoChart` percent labels no longer run off the right edge in large fonts.
 
 ## [1.9.2] - 2026-12-28
 
