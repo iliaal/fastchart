@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.9.2] - 2026-12-28
+
 ### Fixed
 
 - Automatic linear axes preserve distinct finite ranges with spans below
@@ -1938,7 +1940,8 @@ JPEG quality). 118 / 118 phpts pass.
 ### Added
 - Initial public release of fastchart.
 
-[Unreleased]: https://github.com/iliaal/fastchart/compare/1.9.1...HEAD
+[Unreleased]: https://github.com/iliaal/fastchart/compare/1.9.2...HEAD
+[1.9.2]: https://github.com/iliaal/fastchart/releases/tag/1.9.2
 [1.9.1]: https://github.com/iliaal/fastchart/releases/tag/1.9.1
 [1.9.0]: https://github.com/iliaal/fastchart/releases/tag/1.9.0
 [1.8.1]: https://github.com/iliaal/fastchart/releases/tag/1.8.1
