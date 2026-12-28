@@ -48,6 +48,8 @@ foreach ([[4, 2], [3, 1], [0.4, 0.2], [7, 3], [13, 6], [50, 20], [1300, 600]] as
     echo '  max ', $values[0], ': ', labels(pareto(...$values)), "\n";
 }
 echo '  interval: ', labels(pareto(4, 2)->setYAxisRange(0, 6, 2)), "\n";
+echo '  forced max off the tick grid: ', labels(pareto(40, 20)->setYAxisRange(null, 45)), "\n";
+echo '  the same with an interval: ', labels(pareto(40, 20)->setYAxisRange(null, 45, 15)), "\n";
 echo '  forced min: ', labels(pareto(50, 20)->setYAxisRange(25, 100, 25)), "\n";
 echo '  forced negative range: ', labels(pareto(4, 2)->setYAxisRange(-10, -5)), "\n";
 echo '  value format: ', labels(pareto(4, 2)->setValueFormat('%.1f')), "\n";
@@ -108,10 +110,46 @@ $row = array_column(ticks((new VectorChart(300, 400))->setVectors(
     [['x' => 0, 'y' => 0, 'dx' => 1, 'dy' => 0], ['x' => 5e12, 'y' => 1, 'dx' => 1, 'dy' => 0]]), 'x'), 0);
 echo '  crowded x labels skipped: ', count($row) === 6 && $row[0] === '0' && $row[1] === '' ? 'yes' : 'no', "\n";
 
+// Labels of $digits digits on ticks 0, 2, 4 and 6. Each canvas labels every
+// n-th tick; the result is the narrowest tick spacing that fits all labels.
+function narrowest(int $digits): int {
+    for ($width = 300; ; $width++) {
+        $x = ticks((new VectorChart($width, 300))->setYAxisVisible(false)
+            ->setXAxisLabelFormat(str_repeat('0', $digits - 1) . '%.0f')
+            ->setVectors([['x' => 0, 'y' => 0, 'dx' => 1, 'dy' => 0], ['x' => 6, 'y' => 1, 'dx' => 1, 'dy' => 0]]), 'x');
+        $labeled = array_keys(array_filter($x, static fn($tick) => $tick[0] !== ''));
+        $stride = $labeled[1] ?? 4;
+        if (count($x) !== 4 || $labeled !== array_values(array_filter(range(0, 3), static fn($i) => $i % $stride === 0))) {
+            echo "  uneven labels at width $width: ", json_encode($labeled), "\n";
+        }
+        if ($stride === 1) return $x[1][1] - $x[0][1];
+    }
+}
+// Twice the spacing for n digits less the spacing for 2n leaves the gap.
+echo '  gap between x labels: ', 2 * narrowest(6) - narrowest(12) >= 4 ? 'yes' : 'no', "\n";
+
+// Whole numbers this large have uneven ticks: some are 3 apart, some 2 or 1.
+$need = narrowest(16);
+$close = [];
+foreach (range(400, 2000, 50) as $width) {
+    $x = ticks((new VectorChart($width, 300))->setYAxisVisible(false)->setXAxisLabelFormat('%.0f')
+        ->setVectors([['x' => 4503599627370488, 'y' => 0, 'dx' => 1, 'dy' => 0],
+            ['x' => 4503599627370503, 'y' => 1, 'dx' => 1, 'dy' => 0]]), 'x');
+    $at = array_column(array_filter($x, static fn($tick) => $tick[0] !== ''), 1);
+    for ($i = 1; $i < count($at); $i++) {
+        if ($at[$i] - $at[$i - 1] < $need) $close[$width] = $at[$i] - $at[$i - 1];
+    }
+}
+echo '  uneven x ticks keep the gap: ', $close ? json_encode($close) . " under $need" : 'yes', "\n";
+
 echo "shared axis\n";
 echo '  zero tick: ', labels((new LineChart(600, 400))->setSeries([-0.5, 0.5])), "\n";
 echo '  forced zero tick: ', labels((new LineChart(600, 400))->setSeries([-0.5, 0.5])
     ->setYAxisRange(-0.6, 0.6, 0.2)->setYAxisLabelFormat('%g')), "\n";
+foreach ([[0, 45], [0, 45, 15], [5, 45, 10], [5, 45]] as $range) {
+    echo '  range ', implode(', ', $range), ': ',
+        labels((new LineChart(600, 400))->setSeries([10, 40])->setYAxisRange(...$range)), "\n";
+}
 ?>
 --EXPECT--
 pareto
@@ -123,6 +161,8 @@ pareto
   max 50: 0 10 20 30 40 50
   max 1300: 0 250 500 750 1000 1250 1500
   interval: 0 2 4 6
+  forced max off the tick grid: 0 10 20 30 40
+  the same with an interval: 0 15 30 45
   forced min: 0 25 50 75 100
   forced negative range: 0 1 2 3 4
   value format: 0.0 1.0 2.0 3.0 4.0
@@ -144,6 +184,12 @@ vector
   margin grows: yes
   hidden labels take no room: yes
   crowded x labels skipped: yes
+  gap between x labels: yes
+  uneven x ticks keep the gap: yes
 shared axis
   zero tick: -0.6 -0.4 -0.2 0.0 0.2 0.4 0.6
   forced zero tick: -0.6 -0.4 -0.2 0 0.2 0.4 0.6
+  range 0, 45: 0 10 20 30 40
+  range 0, 45, 15: 0 15 30 45
+  range 5, 45, 10: 5 15 25 35 45
+  range 5, 45: 10 20 30 40
