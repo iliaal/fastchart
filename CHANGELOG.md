@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Automatic linear axes preserve distinct finite ranges with spans below
+  `1e-12`, including subnormal spans, instead of collapsing them to a 0 to 1
+  axis, and pad equal nonzero values below `1e-12` around their value.
+  Near-constant series whose values differ by floating-point rounding below
+  `1e-12` now autoscale to that span rather than flattening.
+- Automatic linear axis tick generation stops when floating-point addition
+  stalls at a large offset or across a power-of-two boundary, or overflows
+  near `PHP_FLOAT_MAX`, falling back to distinct endpoint ticks instead of
+  repeating ticks, truncating the upper axis, or emitting `INF`.
 - `PieChart` image-map links stay with their slices when `setSlices()` skips
   an entry, such as a zero. With values 10, 0 and 5, the third slice got the
   second link, and `getImageMapAreas()` gave it index 1.
