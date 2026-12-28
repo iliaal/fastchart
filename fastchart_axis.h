@@ -44,12 +44,20 @@ typedef struct {
     double ticks[FASTCHART_MAX_TICKS];
 } fastchart_value_range;
 
-/* Numeric axes whose tick labels the layout makes room for. A NULL member
- * is an axis that is categorical, time-based or not drawn. */
+/* Range of a time axis. `left_pad` is the width between the plot's left
+ * edge and the axis, where GanttChart writes its task names. */
+typedef struct {
+    zend_long min, max;
+    int left_pad;
+} fastchart_time_range;
+
+/* Axes whose tick labels the layout makes room for. A NULL member is an
+ * axis that is categorical or not drawn. */
 typedef struct {
     const fastchart_value_range *y;     /* left */
     const fastchart_value_range *y2;    /* right */
     const fastchart_value_range *x;     /* bottom */
+    const fastchart_time_range *time;   /* bottom, for a time axis */
 } fastchart_axis_ranges;
 
 static inline void fastchart_range_update(double value,
