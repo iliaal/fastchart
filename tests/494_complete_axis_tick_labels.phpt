@@ -21,6 +21,7 @@ $cases = [
     'Area Y' => [(new FastChart\AreaChart(600,400))->setSeries([50,-25,0]), 'Y'],
     'Bar Y' => [(new FastChart\BarChart(600,400))->setSeries([50,-25,0]), 'Y'],
     'Bubble Y' => [(new FastChart\BubbleChart(600,400))->setPoints([[1,50,5],[2,-25,5]]), 'Y'],
+    'Bubble X' => [(new FastChart\BubbleChart(600,400))->setPoints([[0,50,5],[50,-25,5]]), 'X'],
     'BoxPlot Y' => [(new FastChart\BoxPlot(600,400))->setBoxes([[0,10,20,30,50]]), 'Y'],
     'Waterfall Y' => [(new FastChart\Waterfall(600,400))->setBars([['value'=>50],['value'=>-25]]), 'Y'],
     'Stock Y' => [(new FastChart\StockChart(600,400))->setOhlcv($rows), 'Y'],
@@ -98,6 +99,7 @@ Line Y: complete and stable
 Area Y: complete and stable
 Bar Y: complete and stable
 Bubble Y: complete and stable
+Bubble X: complete and stable
 BoxPlot Y: complete and stable
 Waterfall Y: complete and stable
 Stock Y: complete and stable

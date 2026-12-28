@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `BubbleChart` draws the numbers, tick marks and gridlines of its X axis. It
+  drew only the axis line and ignored `setXAxisLabelFormat()`.
+- `BubbleChart` with `setZeroShelf(true)` marks x = 0 as well as y = 0.
 - `VectorChart` X tick labels keep a gap of at least half a text height. Where
   they don't all fit, every second or third tick is labeled, or fewer.
 - The `setYAxisRange()` docs say when a forced maximum is labeled. `ParetoChart`

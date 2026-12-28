@@ -110,7 +110,7 @@ int fastchart_bubble_render_to_target(fastchart_bubble_obj *self, fastchart_targ
 
     fastchart_rect plot;
     fastchart_palette pal;
-    fastchart_axis_ranges ranges = { .y = &yrange };
+    fastchart_axis_ranges ranges = { .y = &yrange, .x = &xrange };
     fastchart_render_cartesian_setup((fastchart_obj *)self, t, 1, 1, NULL, 0,
                                      &ranges, &plot, &pal);
     fastchart_draw_y_axis(t, (fastchart_obj *)self, &plot, &pal, &yrange);
@@ -118,11 +118,8 @@ int fastchart_bubble_render_to_target(fastchart_bubble_obj *self, fastchart_targ
     fastchart_draw_v_plot_bands_xrange(t, (fastchart_obj *)self, &plot,
                                        &xrange, &pal);
 
-    /* Continuous X values cannot use categorical labels; draw the axis line only. */
-    if (self->x_axis_visible) {
-        fastchart_target_line(t, plot.x0, plot.y1, plot.x1, plot.y1,
-                              pal.axis, 1, FASTCHART_DASH_SOLID);
-    }
+    fastchart_draw_x_axis_numeric(t, (fastchart_obj *)self, &plot, &pal,
+                                  &xrange);
     fastchart_draw_axis_titles(t, (fastchart_obj *)self, &plot, &pal);
 
     /* Map size to radius: max bubble = ~5% of plot width. */
