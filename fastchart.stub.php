@@ -319,11 +319,12 @@ abstract class Chart
      * Force Y-axis bounds and (optionally) tick interval. Pass
      * null for any argument to keep the auto-computed value.
      * Forced ranges still go through "nice" tick rounding unless
-     * `$interval` is supplied. A forced maximum that is not a multiple
-     * of the tick step gets no label: `setYAxisRange(null, 45)` labels
-     * 0 to 40 by 10, and an `$interval` of 15 labels 45 too. If one forced endpoint conflicts with
-     * the other endpoint after data-driven auto-ranging, rendering
-     * throws \ValueError. Ignored on a SCALE_LOG axis.
+     * `$interval` is supplied; an `$interval` counts from the minimum.
+     * The maximum is labeled only when a tick lands on it:
+     * `setYAxisRange(0, 45)` labels 0 to 40 by 10, while intervals of
+     * 15 from 0 or 10 from 5 also label 45. If one forced endpoint
+     * conflicts with the other endpoint after data-driven auto-ranging,
+     * rendering throws \ValueError. Ignored on a SCALE_LOG axis.
      */
     public function setYAxisRange(?float $min = null, ?float $max = null, ?float $interval = null): static {}
 

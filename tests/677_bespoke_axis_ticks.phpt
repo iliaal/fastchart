@@ -128,10 +128,28 @@ function narrowest(int $digits): int {
 // Twice the spacing for n digits less the spacing for 2n leaves the gap.
 echo '  gap between x labels: ', 2 * narrowest(6) - narrowest(12) >= 4 ? 'yes' : 'no', "\n";
 
+// Whole numbers this large have uneven ticks: some are 3 apart, some 2 or 1.
+$need = narrowest(16);
+$close = [];
+foreach (range(400, 2000, 50) as $width) {
+    $x = ticks((new VectorChart($width, 300))->setYAxisVisible(false)->setXAxisLabelFormat('%.0f')
+        ->setVectors([['x' => 4503599627370488, 'y' => 0, 'dx' => 1, 'dy' => 0],
+            ['x' => 4503599627370503, 'y' => 1, 'dx' => 1, 'dy' => 0]]), 'x');
+    $at = array_column(array_filter($x, static fn($tick) => $tick[0] !== ''), 1);
+    for ($i = 1; $i < count($at); $i++) {
+        if ($at[$i] - $at[$i - 1] < $need) $close[$width] = $at[$i] - $at[$i - 1];
+    }
+}
+echo '  uneven x ticks keep the gap: ', $close ? json_encode($close) . " under $need" : 'yes', "\n";
+
 echo "shared axis\n";
 echo '  zero tick: ', labels((new LineChart(600, 400))->setSeries([-0.5, 0.5])), "\n";
 echo '  forced zero tick: ', labels((new LineChart(600, 400))->setSeries([-0.5, 0.5])
     ->setYAxisRange(-0.6, 0.6, 0.2)->setYAxisLabelFormat('%g')), "\n";
+foreach ([[0, 45], [0, 45, 15], [5, 45, 10], [5, 45]] as $range) {
+    echo '  range ', implode(', ', $range), ': ',
+        labels((new LineChart(600, 400))->setSeries([10, 40])->setYAxisRange(...$range)), "\n";
+}
 ?>
 --EXPECT--
 pareto
@@ -167,6 +185,11 @@ vector
   hidden labels take no room: yes
   crowded x labels skipped: yes
   gap between x labels: yes
+  uneven x ticks keep the gap: yes
 shared axis
   zero tick: -0.6 -0.4 -0.2 0.0 0.2 0.4 0.6
   forced zero tick: -0.6 -0.4 -0.2 0 0.2 0.4 0.6
+  range 0, 45: 0 10 20 30 40
+  range 0, 45, 15: 0 15 30 45
+  range 5, 45, 10: 5 15 25 35 45
+  range 5, 45: 10 20 30 40

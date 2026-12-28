@@ -148,18 +148,26 @@ int fastchart_vector_render_to_target(fastchart_vector_obj *self, fastchart_targ
                 if (h > tallest) tallest = h;
             }
         }
-        /* Label every stride-th tick, so neighbours stay half a text height apart. */
-        double spacing = (field.x1 - field.x0) / (double)(xr.n_ticks - 1);
-        int stride = 1;
-        while (stride < xr.n_ticks && stride * spacing < widest + tallest / 2) stride++;
+        /* Label every stride-th tick, so neighbours stay half a text height
+         * apart. Ticks near 2^52 round to whole numbers, so measure each gap. */
+        int x_px[FASTCHART_MAX_TICKS];
         for (int i = 0; i < xr.n_ticks; i++) {
-            int x = fastchart_x_to_pixel(xr.ticks[i], &xr, &field);
-            fastchart_target_line(t, x, plot.y0, x, plot.y1,
+            x_px[i] = fastchart_x_to_pixel(xr.ticks[i], &xr, &field);
+        }
+        int stride = 1;
+        for (int i = stride; i < xr.n_ticks; i += stride) {
+            if (x_px[i] - x_px[i - stride] < widest + tallest / 2) {
+                stride++;
+                i = 0;
+            }
+        }
+        for (int i = 0; i < xr.n_ticks; i++) {
+            fastchart_target_line(t, x_px[i], plot.y0, x_px[i], plot.y1,
                                   pal.grid, 1, FASTCHART_DASH_SOLID);
             if (!x_labels[i]) continue;
             if (i % stride == 0) {
                 fastchart_text_draw(t, font, size, label_color,
-                                    x, plot.y1 + (int)(size * 1.4),
+                                    x_px[i], plot.y1 + (int)(size * 1.4),
                                     FASTCHART_ALIGN_CENTER, x_labels[i], NULL, 0);
             }
             efree(x_labels[i]);
