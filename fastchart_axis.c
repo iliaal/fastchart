@@ -750,12 +750,25 @@ void fastchart_value_range_compute(double dmin, double dmax,
     out->log_scale = 0;
     out->n_ticks = 0;
 
+    bool stalled = false;
     for (double v = nice_min;
-         v <= nice_max + step * 0.5 && out->n_ticks < FASTCHART_MAX_TICKS;
-         v += step) {
+         (v <= nice_max || (isfinite(v - nice_max) && v - nice_max <= step * 0.5))
+         && out->n_ticks < FASTCHART_MAX_TICKS;) {
         out->ticks[out->n_ticks++] = fastchart_snap_zero_tick(v, step);
+        double next = v + step;
+        /* Stop on overflow near DBL_MAX, or when a step smaller than the local
+         * ULP rounds back to v. Fall back to the endpoints if addition stalled
+         * before reaching nice_max (for example across a power-of-2 boundary). */
+        if (!isfinite(next) || next <= v) {
+            if (v < nice_max
+                    && (!isfinite(nice_max - v) || nice_max - v > step * 0.5)) {
+                stalled = true;
+            }
+            break;
+        }
+        v = next;
     }
-    if (out->n_ticks < 2) {
+    if (stalled || out->n_ticks < 2) {
         out->ticks[0] = nice_min;
         out->ticks[1] = nice_max;
         out->n_ticks = 2;
