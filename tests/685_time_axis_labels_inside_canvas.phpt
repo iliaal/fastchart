@@ -105,6 +105,45 @@ $left = static fn(bool $names, int $angle) => plot(gantt()->setShowTaskLabels($n
 echo 'task names make room: ', $left(false, 0) > $left(true, 0) && $left(true, 0) === plot(gantt())[0] ? 'yes' : 'no', "\n";
 echo 'part of the room: ', $left(false, 45) > $left(true, 45) && $left(true, 45) > plot(gantt())[0] ? 'yes' : 'no', "\n";
 
+// Making room for date labels never takes room away, even when the task names
+// are wider than the canvas or the canvas is too narrow for both.
+$margins = static function (int $width, int $angle, int $size, Closure $make) {
+    foreach ([Chart::TICK_POINTS, Chart::TICK_LABELS] as $mode) {
+        [$x, $y, $w, $h] = plot($make($width)->setFontSize($size)->setXAxisLabelAngle($angle)->setTickMode($mode));
+        $all[] = [$x, $width - $x - $w, H - $y - $h];
+    }
+    [$without, $with] = $all;
+    return array_filter($without, static fn($margin, $side) => $with[$side] < $margin, ARRAY_FILTER_USE_BOTH) === [];
+};
+$named = static fn(int $length) => static fn(int $width) => (new GanttChart($width, H))->setTasks([
+    ['name' => str_repeat('n', $length), 'start' => START, 'end' => START + 20 * DAY],
+    ['name' => 'QA', 'start' => START + 10 * DAY, 'end' => START + 60 * DAY],
+]);
+$candles = static fn(int $width) => (new StockChart($width, H))->setOhlcv([[START, 1, 3, 1, 2, 1], [START + 9 * DAY, 2, 4, 2, 3, 1]]);
+foreach ([
+    'names wider than the canvas' => [[W], [52, 200], []],
+    'narrow canvas' => [[60, 90, 140], [2, 20], [$candles]],
+] as $name => [$widths, $lengths, $charts]) {
+    $smaller = [];
+    foreach ([...array_map($named, $lengths), ...$charts] as $i => $make) {
+        foreach ($widths as $width) {
+            foreach ([0, 45, 90] as $angle) {
+                foreach ([8, 16] as $size) {
+                    if (!$margins($width, $angle, $size, $make)) $smaller[] = "$i at $width px, $angle degrees, size $size";
+                }
+            }
+        }
+    }
+    echo "$name: ", $smaller ? 'smaller margin in ' . implode('; ', $smaller) : 'no margin gets smaller', "\n";
+}
+// The axis beside such names keeps 10 px, so a label at its start needs no more.
+$first = static fn(int $mode) => plot((new GanttChart(240, H))->setTasks([['name' => str_repeat('n', 52), 'start' => 19723 * DAY, 'end' => 19743 * DAY]])
+    ->setDateAxisStride(Chart::DATE_YEAR)->setXAxisLabelFormat('%.0f')->setTickMode($mode));
+echo 'label at the start of a short axis: ', $first(Chart::TICK_LABELS) === $first(Chart::TICK_POINTS) ? 'same layout' : 'moves the plot', "\n";
+// The names themselves run off the left edge.
+$last = clipped(gantt(str_repeat('task ', 10))->setFontSize(16)->setXAxisLabelAngle(90));
+echo 'last label beside wide names: ', str_contains($last, 'right') ? $last : 'inside', "\n";
+
 // Labels too long for the canvas leave the plot a usable size.
 [, , $width] = plot(stock()->setXAxisLabelFormat(str_repeat('wide ', 40) . '%.0f'));
 [, , $pareto_width] = plot($pareto()->setFontSize(90));
@@ -161,5 +200,9 @@ hidden pareto axis keeps the layout: yes
 plot rectangle wins: yes
 task names make room: yes
 part of the room: yes
+names wider than the canvas: no margin gets smaller
+narrow canvas: no margin gets smaller
+label at the start of a short axis: same layout
+last label beside wide names: inside
 plot keeps its room: yes
 long labels drawn: 5

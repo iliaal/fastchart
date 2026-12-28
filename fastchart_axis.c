@@ -2745,8 +2745,8 @@ static char *time_axis_label(fastchart_target_t *t, const fastchart_obj *chart,
 }
 
 /* Widen the side margins so the time axis labels stay on the canvas, and
- * return the widest label. The margins count at most a third of the canvas
- * width per label, or it would squeeze out the plot. */
+ * return the widest label. Neither margin gets smaller. They count at most a
+ * third of the canvas width per label, or it would squeeze out the plot. */
 static int time_axis_margins(fastchart_target_t *t, const fastchart_obj *chart,
                              const char *font, double size, int label_h,
                              const fastchart_time_range *range,
@@ -2777,10 +2777,16 @@ static int time_axis_margins(fastchart_target_t *t, const fastchart_obj *chart,
         int before = angle == 0 ? w / 2 + 2
             : angle == 45 ? (int)((w + label_h) * 0.707) + 2 : 0;
         int after = angle == 0 ? w / 2 + 2 : 0;
-        fastchart_rect plot = { *left + range->left_pad, 0, W - *right - 1, 0 };
-        int x = fastchart_x_time_to_pixel(&plot, ticks[i], range->min, range->max);
-        if (x < before) *left = before - range->left_pad;
-        if (x + after > W - 1) *right = after;
+        /* The layout and GanttChart keep at least 10 px for the plot and the
+         * axis, so wide task names don't mirror it. */
+        fastchart_rect axis = { *left + range->left_pad, 0, W - *right - 1, 0 };
+        if (axis.x1 < *left + 10) axis.x1 = *left + 10;
+        if (axis.x0 > axis.x1 - 10) axis.x0 = axis.x1 - 10;
+        int x = fastchart_x_time_to_pixel(&axis, ticks[i], range->min, range->max);
+        if (x < before && *left < before - range->left_pad) {
+            *left = before - range->left_pad;
+        }
+        if (x + after > W - 1 && *right < after) *right = after;
     }
     t->tick_labels = budget;
     return widest;
