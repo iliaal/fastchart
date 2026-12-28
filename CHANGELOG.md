@@ -66,6 +66,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   after its dependency ends. They ran back across the task's bar.
 - `GanttChart` dependency arrows end at a milestone's diamond, not at its
   `start`, and leave from the diamond's edge instead of its center.
+- `BubbleChart` draws the numbers, tick marks and gridlines of its X axis. It
+  drew only the axis line and ignored `setXAxisLabelFormat()`.
+- `BubbleChart` with `setZeroShelf(true)` marks x = 0 as well as y = 0.
 - Wide Y tick labels, such as 500000000 or $250000.00, no longer lose their
   first digits at the canvas edge. The plot gets narrower to fit them, up to
   a third of the canvas per axis. This includes the right axis.
