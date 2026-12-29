@@ -54,6 +54,40 @@ int fastchart_text_measure(fastchart_target_t *t,
                            int *out_w, int *out_h,
                            char *err_buf, size_t err_buf_n);
 
+/* Width of a label in pixels, or 0 when it is NULL or can't be measured. */
+static inline int fastchart_text_width(fastchart_target_t *t,
+    const char *font_path, double font_size, const char *text)
+{
+    int w = 0;
+    fastchart_text_measure(t, font_path, font_size, text, &w, NULL, NULL, 0);
+    return w;
+}
+
+/* Move the span *a..*b into lo..hi, shortening it if it is too long.
+ * Leaves it alone when lo..hi is shorter than min_len. */
+static inline void fastchart_fit_span(int *a, int *b, int lo, int hi, int min_len)
+{
+    if (hi - lo < min_len) return;
+    int len = *b - *a;
+    if (*b > hi) {
+        *b = hi;
+        *a = hi - len;
+    }
+    if (*a < lo) {
+        *a = lo;
+        *b = lo + len < hi ? lo + len : hi;
+    }
+}
+
+/* Center x for text of width w, kept 2 px inside a canvas W px wide.
+ * Text wider than the canvas starts at its left edge. */
+static inline int fastchart_fit_center(int x, int w, int W)
+{
+    int half = w / 2 + 3;
+    if (x > W - half) x = W - half;
+    return x < half ? half : x;
+}
+
 /* Shared decoder keeps measured and emitted glyphs aligned. Invalid or
  * truncated sequences yield U+FFFD and advance one byte; NULL marks end. */
 static zend_always_inline const unsigned char *fc_utf8_next_cp(

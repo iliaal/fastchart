@@ -158,6 +158,36 @@ static int fastchart_sankey_ribbon_polygon(
     return n;
 }
 
+/* Widen the side margins until the labels left of the first column and
+ * right of the others end inside the canvas. Leaves the plot alone when
+ * that would take it below a quarter of the canvas width. */
+static void fastchart_sankey_fit_labels(const fastchart_sankey_obj *self,
+    fastchart_target_t *t, const sankey_node_layout *L, int max_layer,
+    const char *font, double size, int node_w, int label_gap, int W,
+    int *plot_x0, int *plot_x1)
+{
+    int x0 = *plot_x0;
+    for (int i = 0; i < self->node_count; i++) {
+        if (L[i].layer != 0) continue;
+        int need = 2 + label_gap
+            + fastchart_text_width(t, font, size, self->nodes[i].label);
+        if (need > x0) x0 = need;
+    }
+
+    /* A column starts at x0 + (x1 - node_w - x0) * layer / max_layer. */
+    double x1 = *plot_x1;
+    for (int i = 0; i < self->node_count; i++) {
+        if (L[i].layer == 0) continue;
+        double start = W - 2 - label_gap - node_w
+            - fastchart_text_width(t, font, size, self->nodes[i].label);
+        double limit = x0 + (start - x0) * max_layer / L[i].layer + node_w;
+        if (limit < x1) x1 = limit;
+    }
+    if (x1 - x0 < W / 4) return;
+    *plot_x0 = x0;
+    *plot_x1 = (int)x1;
+}
+
 int fastchart_sankey_render_to_target(fastchart_sankey_obj *self, fastchart_target_t *t)
 {
     fastchart_palette pal;
@@ -246,8 +276,17 @@ int fastchart_sankey_render_to_target(fastchart_sankey_obj *self, fastchart_targ
      * plot region stays clear of label collisions with ribbons. */
     int plot_x0 = 140, plot_x1 = W - 140;
     int plot_y0 = top_pad + 12, plot_y1 = H - 16;
-    fastchart_apply_plot_rect((fastchart_obj *)self,
+    bool forced_plot = fastchart_apply_plot_rect((fastchart_obj *)self,
                               &plot_x0, &plot_y0, &plot_x1, &plot_y1);
+    int node_w = 14;
+    int label_gap = 6;
+    const char *font = fastchart_resolve_font((fastchart_obj *)self, FC_FONT_LABEL);
+    double size = fastchart_resolve_font_size(
+        (fastchart_obj *)self, FC_FONT_LABEL, base_size);
+    if (font && !forced_plot) {
+        fastchart_sankey_fit_labels(self, t, L, max_layer, font, size,
+                                    node_w, label_gap, W, &plot_x0, &plot_x1);
+    }
     int avail_h = plot_y1 - plot_y0;
     int node_gap = 8;
     /* Reserve gap space for the most crowded column. */
@@ -276,7 +315,6 @@ int fastchart_sankey_render_to_target(fastchart_sankey_obj *self, fastchart_targ
     bool ratio_scale = !isfinite(px_per_unit) || px_per_unit == 0.0;
 
     /* Compute horizontal spacing for the node columns. */
-    int node_w = 14;
     if (plot_x1 - plot_x0 < node_w) {
         efree(L);
         efree(col_totals);
@@ -360,9 +398,6 @@ int fastchart_sankey_render_to_target(fastchart_sankey_obj *self, fastchart_targ
     }
 
     /* Node rects + labels. */
-    const char *font = fastchart_resolve_font((fastchart_obj *)self, FC_FONT_LABEL);
-    double size = fastchart_resolve_font_size(
-        (fastchart_obj *)self, FC_FONT_LABEL, base_size);
     for (int i = 0; i < self->node_count; i++) {
         int color = self->nodes[i].color_rgb >= 0
             ? fastchart_target_color_rgb(t, self->nodes[i].color_rgb)
@@ -384,10 +419,10 @@ int fastchart_sankey_render_to_target(fastchart_sankey_obj *self, fastchart_targ
              * has no ribbons. */
             int label_x, align;
             if (L[i].layer == 0) {
-                label_x = nx - 6;
+                label_x = nx - label_gap;
                 align = FASTCHART_ALIGN_RIGHT;
             } else {
-                label_x = nx + node_w + 6;
+                label_x = nx + node_w + label_gap;
                 align = FASTCHART_ALIGN_LEFT;
             }
             int label_y = ny + nh / 2 + (int)(size * 0.4);

@@ -156,6 +156,29 @@ int fastchart_chord_render_to_target(fastchart_chord_obj *self, fastchart_target
     } else if (R < 20.0) {
         R = 20.0;
     }
+    const char *font = fastchart_resolve_font((fastchart_obj *)self, FC_FONT_LABEL);
+    double size = fastchart_resolve_font_size(
+        (fastchart_obj *)self, FC_FONT_LABEL, base_size);
+    double label_gap = band / 2.0 + 6.0;    /* circle to label */
+    if (font && !forced_plot) {
+        /* Shrink the circle until the labels beside it end inside the
+         * canvas. Skip a label that would take less than half the radius,
+         * or less than 20 px. */
+        double least = R / 2.0 > 20.0 ? R / 2.0 : 20.0;
+        double fit = R;
+        for (int i = 0; i < self->node_count; i++) {
+            if (L[i].span_size <= 0.0) continue;
+            double room = W / 2.0 - 3.0
+                - fastchart_text_width(t, font, size, self->nodes[i].label);
+            double c = fabs(cos((L[i].span_start + L[i].span_size / 2.0)
+                                * M_PI / 180.0));
+            if ((fit + label_gap) * c > room
+                && (least + label_gap) * c <= room) {
+                fit = room / c - label_gap;
+            }
+        }
+        R = fit;
+    }
     double R_in = R - band / 2.0 - 2.0;     /* ribbon attach radius */
     if (forced_plot && R_in < 1.0) { efree(L); return 0; }
     if (!forced_plot && R_in < 10.0) R_in = 10.0;
@@ -249,9 +272,6 @@ int fastchart_chord_render_to_target(fastchart_chord_obj *self, fastchart_target
         }
     }
 
-    const char *font = fastchart_resolve_font((fastchart_obj *)self, FC_FONT_LABEL);
-    double size = fastchart_resolve_font_size(
-        (fastchart_obj *)self, FC_FONT_LABEL, base_size);
     for (int i = 0; i < self->node_count; i++) {
         if (L[i].span_size <= 0.0) continue;
         int color = self->nodes[i].color_rgb >= 0
@@ -263,7 +283,7 @@ int fastchart_chord_render_to_target(fastchart_chord_obj *self, fastchart_target
         if (font && self->nodes[i].label) {
             double mid = L[i].span_start + L[i].span_size / 2.0;
             double lx, ly;
-            chord_pt(cx, cy, R + band / 2.0 + 6.0, mid, &lx, &ly);
+            chord_pt(cx, cy, R + label_gap, mid, &lx, &ly);
             double mrad = mid * M_PI / 180.0;
             int align = cos(mrad) >= 0 ? FASTCHART_ALIGN_LEFT : FASTCHART_ALIGN_RIGHT;
             fastchart_text_draw(t, font, size, pal.text,
