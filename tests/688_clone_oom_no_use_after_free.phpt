@@ -11,7 +11,7 @@ fastchart
 if (getenv('USE_ZEND_ALLOC') === '0' && getenv('USE_TRACKED_ALLOC') !== '1') {
     die("skip memory_limit is not enforced without ZendMM or tracked allocation\n");
 }
-$probe = 'register_shutdown_function(function () { echo "shutdown ran"; }); ini_set("memory_limit", "8M"); str_repeat("x", 1 << 26);';
+$probe = "register_shutdown_function(function () { echo 'shutdown ran'; }); ini_set('memory_limit', '8M'); str_repeat('x', 1 << 26);";
 if (!str_contains((string)shell_exec(escapeshellarg(PHP_BINARY) . ' -n -r ' . escapeshellarg($probe)), 'shutdown ran')) {
     die("skip this PHP exits on a memory error without running shutdown functions\n");
 }

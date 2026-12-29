@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Performance
+
+- `renderSvg()` writes coordinate and glyph-path numbers and translucent color
+  channels two digits at a time. A 1,000-point area chart took 0.114 ms, not
+  0.146 ms (median of five runs), on Linux x86-64; same SVG.
+
+## [1.9.3] - 2026-12-29
+
 ### Fixed
 
 - `clone` on a chart no longer corrupts memory when `memory_limit` stops the
@@ -32,12 +40,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   longer lose the start of the year at the bottom edge. The plot gets shorter
   to fit labels up to half as long as the canvas is high.
 - `ParetoChart` percent labels no longer run off the right edge in large fonts.
-
-### Performance
-
-- `renderSvg()` writes coordinate and glyph-path numbers and translucent color
-  channels two digits at a time. A 1,000-point area chart took 0.114 ms, not
-  0.146 ms (median of five runs), on Linux x86-64; same SVG.
 
 ## [1.9.2] - 2026-12-28
 
@@ -1972,7 +1974,8 @@ JPEG quality). 118 / 118 phpts pass.
 ### Added
 - Initial public release of fastchart.
 
-[Unreleased]: https://github.com/iliaal/fastchart/compare/1.9.2...HEAD
+[Unreleased]: https://github.com/iliaal/fastchart/compare/1.9.3...HEAD
+[1.9.3]: https://github.com/iliaal/fastchart/releases/tag/1.9.3
 [1.9.2]: https://github.com/iliaal/fastchart/releases/tag/1.9.2
 [1.9.1]: https://github.com/iliaal/fastchart/releases/tag/1.9.1
 [1.9.0]: https://github.com/iliaal/fastchart/releases/tag/1.9.0
