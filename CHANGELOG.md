@@ -33,6 +33,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to fit labels up to half as long as the canvas is high.
 - `ParetoChart` percent labels no longer run off the right edge in large fonts.
 
+### Performance
+
+- `renderSvg()` writes coordinate and glyph-path numbers and translucent color
+  channels two digits at a time. A 1,000-point area chart took 0.114 ms, not
+  0.146 ms (median of five runs), on Linux x86-64; same SVG.
+
 ## [1.9.2] - 2026-12-28
 
 ### Fixed
