@@ -15,10 +15,9 @@
 
 #include "php.h"
 
-/* Shared node/edge data model for the graph chart family (ArcDiagram,
- * ChordDiagram, NetworkChart). Same shape SankeyChart parses inline;
- * these charts share the parse/free/clone helpers below instead of
- * duplicating the logic per class. SankeyChart keeps its own copy. */
+/* Shared node/edge data model and parse/free/clone helpers for SankeyChart,
+ * ArcDiagram, ChordDiagram and NetworkChart. SankeyChart passes its own
+ * element limits to the parsers and keeps its separate label preflight. */
 
 #define FASTCHART_MAX_GRAPH_NODES   512    /* per chart */
 #define FASTCHART_MAX_GRAPH_LINKS   2048   /* per chart */
@@ -62,8 +61,7 @@ fastchart_graph_node *fastchart_graph_clone_nodes(
 fastchart_graph_link *fastchart_graph_clone_links(
     const fastchart_graph_link *links, int count);
 
-/* Object-field helpers shared by the graph chart classes (ArcDiagram,
- * ChordDiagram, NetworkChart), which all carry the same
+/* Object-field helpers for the shared
  * {nodes, node_count, links, link_count} quad. Each operates through
  * field pointers so it makes no assumption about the surrounding struct
  * layout. */
@@ -71,8 +69,9 @@ void fastchart_graph_fields_release(fastchart_graph_node **nodes, int *ncount,
                                     fastchart_graph_link **links, int *lcount);
 void fastchart_graph_fields_addref(fastchart_graph_node **nodes, int ncount,
                                    fastchart_graph_link **links, int lcount);
-/* setNodes semantics: free the old nodes AND links (stale link indices
- * reference the old node array), then parse the new node list. */
+/* ArcDiagram/ChordDiagram/NetworkChart setters use the graph-family limits.
+ * setNodes frees old nodes AND links (stale link indices), then parses the
+ * new list. SankeyChart calls release and the parser with its own cap. */
 void fastchart_graph_fields_set_nodes(fastchart_graph_node **nodes, int *ncount,
                                       fastchart_graph_link **links, int *lcount,
                                       zval *arr);

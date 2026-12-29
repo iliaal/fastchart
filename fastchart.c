@@ -1940,36 +1940,11 @@ static void fastchart_sankey_init_extras(fastchart_sankey_obj *o)
 }
 static void fastchart_sankey_release_extras(fastchart_sankey_obj *o)
 {
-    if (o->nodes) {
-        for (int i = 0; i < o->node_count; i++) {
-            if (o->nodes[i].label) efree(o->nodes[i].label);
-        }
-        efree(o->nodes);
-        o->nodes = NULL;
-    }
-    o->node_count = 0;
-    if (o->links) efree(o->links);
-    o->links = NULL;
-    o->link_count = 0;
+    fastchart_graph_fields_release(&o->nodes, &o->node_count, &o->links, &o->link_count);
 }
 static void fastchart_sankey_addref_extras(fastchart_sankey_obj *o)
 {
-    if (o->nodes && o->node_count > 0) {
-        fastchart_sankey_node *copy = emalloc(sizeof(*copy) * o->node_count);
-        for (int i = 0; i < o->node_count; i++) {
-            copy[i] = o->nodes[i];
-            copy[i].label = fc_strdup_opt(o->nodes[i].label);
-        }
-        o->nodes = copy;
-    } else {
-        o->nodes = NULL;
-    }
-    if (o->links && o->link_count > 0) {
-        size_t bytes = (size_t)o->link_count * sizeof(*o->links);
-        o->links = fc_memdup(o->links, bytes);
-    } else {
-        o->links = NULL;
-    }
+    fastchart_graph_fields_addref(&o->nodes, o->node_count, &o->links, o->link_count);
 }
 
 static void fastchart_marimekko_init_extras(fastchart_marimekko_obj *o)
@@ -2512,11 +2487,15 @@ static void fastchart_partition_addref_extras(fastchart_partition_obj *o)
         T *src = (T *)((char *)src_obj - fastchart_##name##_handlers.offset);    \
         zend_object *dst_obj = fastchart_##name##_create_object(src_obj->ce);    \
         T *dst = (T *)((char *)dst_obj - fastchart_##name##_handlers.offset);    \
+        /* Stage deep copies off-object so an OOM bailout cannot leave dst       \
+         * registered in EG(objects_store) with pointers aliased to src. */      \
+        T tmp;                                                                   \
+        memcpy(&tmp, src, offsetof(T, std));                                     \
+        fastchart_base_addref_owned((fastchart_obj *)&tmp);                      \
+        fastchart_##name##_addref_extras(&tmp);                                  \
         fastchart_base_release_owned((fastchart_obj *)dst);                      \
         fastchart_##name##_release_extras(dst);                                  \
-        memcpy(dst, src, offsetof(T, std));                                      \
-        fastchart_base_addref_owned((fastchart_obj *)dst);                       \
-        fastchart_##name##_addref_extras(dst);                                   \
+        memcpy(dst, &tmp, offsetof(T, std));                                     \
         zend_objects_clone_members(&dst->std, &src->std);                        \
         return &dst->std;                                                        \
     }
@@ -12194,43 +12173,10 @@ ZEND_METHOD(FastChart_SankeyChart, setNodes)
         RETURN_THROWS();
     }
 
-    if (self->nodes) {
-        for (int i = 0; i < self->node_count; i++) {
-            if (self->nodes[i].label) efree(self->nodes[i].label);
-        }
-        efree(self->nodes);
-        self->nodes = NULL;
-    }
-    self->node_count = 0;
     /* Old links index the old node array; callers must reset links after nodes. */
-    if (self->links) {
-        efree(self->links);
-        self->links = NULL;
-    }
-    self->link_count = 0;
-
-    if (n <= 0) RETURN_ZVAL(ZEND_THIS, 1, 0);
-    fastchart_sankey_node *parsed = ecalloc(n, sizeof(*parsed));
-    int kept = 0;
-    zval *entry;
-    ZEND_HASH_FOREACH_VAL(ht, entry) {
-        if (kept >= n) break;
-        if (entry) ZVAL_DEREF(entry);
-        if (Z_TYPE_P(entry) != IS_ARRAY) {
-            parsed[kept].label = NULL;
-            parsed[kept].color_rgb = -1;
-            kept++;
-            continue;
-        }
-        HashTable *eht = Z_ARRVAL_P(entry);
-        const char *lbl = fastchart_label_or_null(
-            zend_hash_str_find(eht, "label", sizeof("label") - 1));
-        parsed[kept].label = lbl ? estrdup(lbl) : NULL;
-        parsed[kept].color_rgb = fastchart_extract_optional_rgb(eht, "color", sizeof("color") - 1);
-        kept++;
-    } ZEND_HASH_FOREACH_END();
-    self->nodes = parsed;
-    self->node_count = kept;
+    fastchart_sankey_release_extras(self);
+    fastchart_graph_parse_nodes(nodes, FASTCHART_MAX_SANKEY_NODES,
+                                &self->nodes, &self->node_count);
     RETURN_ZVAL(ZEND_THIS, 1, 0);
 }
 
@@ -12249,43 +12195,9 @@ ZEND_METHOD(FastChart_SankeyChart, setLinks)
         "FastChart\\SankeyChart::setLinks()", "links");
     if (n < 0) RETURN_THROWS();
 
-    if (self->links) efree(self->links);
-    self->links = NULL;
-    self->link_count = 0;
-    if (n <= 0) RETURN_ZVAL(ZEND_THIS, 1, 0);
-    fastchart_sankey_link *parsed = ecalloc(n, sizeof(*parsed));
-    int kept = 0;
-    zval *entry;
-    ZEND_HASH_FOREACH_VAL(ht, entry) {
-        if (kept >= n) break;
-        if (entry) ZVAL_DEREF(entry);
-        if (Z_TYPE_P(entry) != IS_ARRAY) continue;
-        HashTable *eht = Z_ARRVAL_P(entry);
-        zval *zf = zend_hash_str_find(eht, "from",  sizeof("from")  - 1);
-        zval *zt = zend_hash_str_find(eht, "to",    sizeof("to")    - 1);
-        zval *zv = zend_hash_str_find(eht, "value", sizeof("value") - 1);
-        if (!zf || !zt || !zv) continue;
-        ZVAL_DEREF(zf);
-        ZVAL_DEREF(zt);
-        if (Z_TYPE_P(zf) != IS_LONG || Z_TYPE_P(zt) != IS_LONG) continue;
-        zend_long from = Z_LVAL_P(zf), to = Z_LVAL_P(zt);
-        double val;
-        if (fastchart_zval_to_double(zv, &val) != 0 || !isfinite(val) ||
-            val <= 0 || val > FASTCHART_MAX_DATA_MAG) {
-            continue;
-        }
-        if (from < 0 || from >= self->node_count) continue;
-        if (to   < 0 || to   >= self->node_count) continue;
-        if (from == to) continue;
-        parsed[kept].from = (int)from;
-        parsed[kept].to   = (int)to;
-        parsed[kept].value = val;
-        kept++;
-    } ZEND_HASH_FOREACH_END();
-    if (kept == 0) { efree(parsed); RETURN_ZVAL(ZEND_THIS, 1, 0); }
-    if (kept < n) parsed = erealloc(parsed, (size_t)kept * sizeof(*parsed));
-    self->links = parsed;
-    self->link_count = kept;
+    fastchart_graph_free_links(self->links);
+    fastchart_graph_parse_links(links, self->node_count, FASTCHART_MAX_SANKEY_LINKS,
+                                &self->links, &self->link_count);
     RETURN_ZVAL(ZEND_THIS, 1, 0);
 }
 

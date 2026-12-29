@@ -322,9 +322,11 @@ abstract class Chart
      * `$interval` is supplied; an `$interval` counts from the minimum.
      * The maximum is labeled only when a tick lands on it:
      * `setYAxisRange(0, 45)` labels 0 to 40 by 10, while intervals of
-     * 15 from 0 or 10 from 5 also label 45. If one forced endpoint
-     * conflicts with the other endpoint after data-driven auto-ranging,
-     * rendering throws \ValueError. Ignored on a SCALE_LOG axis.
+     * 15 from 0 or 10 from 5 also label 45. `ParetoChart` starts at zero
+     * whatever the minimum is and counts from there, so 10 from 5 labels
+     * 0 to 40. If one forced endpoint conflicts with the other endpoint
+     * after data-driven auto-ranging, rendering throws \ValueError.
+     * Ignored on a SCALE_LOG axis.
      */
     public function setYAxisRange(?float $min = null, ?float $max = null, ?float $interval = null): static {}
 

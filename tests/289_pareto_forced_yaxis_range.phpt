@@ -32,7 +32,21 @@ $auto = (new FastChart\ParetoChart(400, 300))
 echo "forced axis shows 200: ", strpos($forced, '>200<') !== false ? "yes" : "no", "\n";
 echo "auto axis omits 200:   ", strpos($auto, '>200<') === false ? "yes" : "no", "\n";
 
+/* The minimum doesn't move the baseline, and an interval counts from zero. */
+foreach ([5, -5, null] as $min) {
+    $svg = (new FastChart\ParetoChart(400, 300))
+        ->setBars([['label' => 'A', 'value' => 40], ['label' => 'B', 'value' => 10]])
+        ->setSvgTextMode(FastChart\Chart::SVG_TEXT_NATIVE)
+        ->setYAxisRange($min, 45, 10)
+        ->renderSvg();
+    preg_match_all('~>(\d+)</text>~', $svg, $labels);
+    echo "labels from ", json_encode($min), ": ", implode(' ', $labels[1]), "\n";
+}
+
 ?>
 --EXPECT--
 forced axis shows 200: yes
 auto axis omits 200:   yes
+labels from 5: 0 10 20 30 40
+labels from -5: 0 10 20 30 40
+labels from null: 0 10 20 30 40

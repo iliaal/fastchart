@@ -9,9 +9,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `SankeyChart` moves its columns inward for node labels that were cut at the
+  left or right edge, unless a label would then run into another column or the
+  title. The plot keeps at least a quarter of the canvas width.
+- `ChordDiagram` draws a smaller circle, down to half its size, for node labels
+  that were cut at the left or right edge, unless labels would then overlap.
+- `BulletChart` with a title at 560 x 120 no longer cuts the target value at the
+  bottom edge. Wide values near the end of the bar stay inside the canvas where
+  the title leaves room.
+- `LinearMeter` no longer cuts wide or high labels where the bar can move to
+  make room. At 400 x 120 with a title, the value no longer overlaps the title.
+
+## [1.9.3] - 2026-12-29
+
+### Fixed
+
+- `clone` on a chart no longer corrupts memory when `memory_limit` stops the
+  request halfway through the copy. The request ends with PHP's own error.
 - `BubbleChart` draws the numbers, tick marks and gridlines of its X axis. It
   drew only the axis line and ignored `setXAxisLabelFormat()`.
 - `BubbleChart` with `setZeroShelf(true)` marks x = 0 as well as y = 0.
+- `setXAxisLabelAngle()` rotates the numeric X labels of `ScatterChart`,
+  `BubbleChart`, `VectorChart` and horizontal `BarChart`. They stayed level,
+  above a strip left empty for them.
+- Horizontal `BarChart` with `setXAxisLabelAngle()` no longer shortens the plot
+  to fit the category names, which are on its Y axis.
+- `VectorChart` hides its tick labels with `setTickMode()` `TICK_NONE` or
+  `TICK_POINTS`.
 - `VectorChart` X tick labels keep a gap of at least half a text height. Where
   they don't all fit, every second or third tick is labeled, or fewer.
 - The `setYAxisRange()` docs say when a forced maximum is labeled. `ParetoChart`
@@ -23,14 +47,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   longer lose the start of the year at the bottom edge. The plot gets shorter
   to fit labels up to half as long as the canvas is high.
 - `ParetoChart` percent labels no longer run off the right edge in large fonts.
-- `SankeyChart` moves its columns inward for node labels that were cut at the
-  left or right edge. The plot keeps at least a quarter of the canvas width.
-- `ChordDiagram` draws a smaller circle, down to half its size, for node labels
-  that were cut at the left or right edge.
-- `BulletChart` with a title at 560 x 120 no longer cuts the target value at the
-  bottom edge. Wide values near the end of the bar stay inside the canvas.
-- `LinearMeter` no longer cuts wide or high labels where the bar can move to
-  make room. At 400 x 120 with a title, the value no longer overlaps the title.
 
 ## [1.9.2] - 2026-12-28
 
@@ -1965,7 +1981,8 @@ JPEG quality). 118 / 118 phpts pass.
 ### Added
 - Initial public release of fastchart.
 
-[Unreleased]: https://github.com/iliaal/fastchart/compare/1.9.2...HEAD
+[Unreleased]: https://github.com/iliaal/fastchart/compare/1.9.3...HEAD
+[1.9.3]: https://github.com/iliaal/fastchart/releases/tag/1.9.3
 [1.9.2]: https://github.com/iliaal/fastchart/releases/tag/1.9.2
 [1.9.1]: https://github.com/iliaal/fastchart/releases/tag/1.9.1
 [1.9.0]: https://github.com/iliaal/fastchart/releases/tag/1.9.0
