@@ -841,16 +841,9 @@ typedef struct {
     int child_count;
 } fastchart_sunburst_node;
 
-typedef struct {
-    char *label;          /* emalloc'd, NUL-terminated; NULL = no label */
-    int color_rgb;        /* -1 = palette default */
-} fastchart_sankey_node;
-
-typedef struct {
-    int from;             /* node index */
-    int to;               /* node index */
-    double value;         /* > 0; non-positive dropped at setLinks() */
-} fastchart_sankey_link;
+/* Sankey shares the graph storage shapes, but retains its own limits. */
+typedef fastchart_graph_node fastchart_sankey_node;
+typedef fastchart_graph_link fastchart_sankey_link;
 
 typedef struct {
     char *label;
