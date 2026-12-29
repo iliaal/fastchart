@@ -190,8 +190,12 @@ void fastchart_graph_fields_release(fastchart_graph_node **nodes, int *ncount,
 void fastchart_graph_fields_addref(fastchart_graph_node **nodes, int ncount,
                                    fastchart_graph_link **links, int lcount)
 {
-    *nodes = fastchart_graph_clone_nodes(*nodes, ncount);
-    *links = fastchart_graph_clone_links(*links, lcount);
+    const fastchart_graph_node *src_nodes = *nodes;
+    const fastchart_graph_link *src_links = *links;
+    *nodes = NULL;
+    *links = NULL;
+    *nodes = fastchart_graph_clone_nodes(src_nodes, ncount);
+    *links = fastchart_graph_clone_links(src_links, lcount);
 }
 
 void fastchart_graph_fields_set_nodes(fastchart_graph_node **nodes, int *ncount,

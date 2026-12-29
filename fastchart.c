@@ -2487,11 +2487,15 @@ static void fastchart_partition_addref_extras(fastchart_partition_obj *o)
         T *src = (T *)((char *)src_obj - fastchart_##name##_handlers.offset);    \
         zend_object *dst_obj = fastchart_##name##_create_object(src_obj->ce);    \
         T *dst = (T *)((char *)dst_obj - fastchart_##name##_handlers.offset);    \
+        /* Stage deep copies off-object so an OOM bailout cannot leave dst       \
+         * registered in EG(objects_store) with pointers aliased to src. */      \
+        T tmp;                                                                   \
+        memcpy(&tmp, src, offsetof(T, std));                                     \
+        fastchart_base_addref_owned((fastchart_obj *)&tmp);                      \
+        fastchart_##name##_addref_extras(&tmp);                                  \
         fastchart_base_release_owned((fastchart_obj *)dst);                      \
         fastchart_##name##_release_extras(dst);                                  \
-        memcpy(dst, src, offsetof(T, std));                                      \
-        fastchart_base_addref_owned((fastchart_obj *)dst);                       \
-        fastchart_##name##_addref_extras(dst);                                   \
+        memcpy(dst, &tmp, offsetof(T, std));                                     \
         zend_objects_clone_members(&dst->std, &src->std);                        \
         return &dst->std;                                                        \
     }

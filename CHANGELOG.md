@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `clone` on a chart no longer corrupts memory when `memory_limit` stops the
+  request halfway through the copy. The request ends with PHP's own error.
 - `BubbleChart` draws the numbers, tick marks and gridlines of its X axis. It
   drew only the axis line and ignored `setXAxisLabelFormat()`.
 - `BubbleChart` with `setZeroShelf(true)` marks x = 0 as well as y = 0.
