@@ -54,13 +54,73 @@ int fastchart_text_measure(fastchart_target_t *t,
                            int *out_w, int *out_h,
                            char *err_buf, size_t err_buf_n);
 
-/* Width of a label in pixels, or 0 when it is NULL or can't be measured. */
+/* Width of a label in pixels, or 0 when it is NULL or can't be measured.
+ * Glyphs are drawn at a whole pixel size (4/3 of the point size, rounded),
+ * so measure at that size where it is the larger one. */
 static inline int fastchart_text_width(fastchart_target_t *t,
     const char *font_path, double font_size, const char *text)
 {
     int w = 0;
+    double drawn = floor(font_size * (4.0 / 3.0) + 0.5) * 0.75;
+    if (drawn > font_size) font_size = drawn;
     fastchart_text_measure(t, font_path, font_size, text, &w, NULL, NULL, 0);
     return w;
+}
+
+/* Height of one line of text in pixels, from ascender to descender. */
+static inline int fastchart_text_line_height(fastchart_target_t *t,
+    const char *font_path, double font_size)
+{
+    int h = 0;
+    fastchart_text_measure(t, font_path, font_size, "M", NULL, &h, NULL, 0);
+    return h;
+}
+
+typedef struct {
+    int x0, y0, x1, y1;
+} fastchart_box;
+
+/* Where a chart title ends, 2 px without one. The first baseline is at
+ * 12 + title_h, the height of all lines, and the others follow below. */
+static inline int fastchart_title_bottom(fastchart_target_t *t,
+    const char *font_path, double font_size, int title_h)
+{
+    if (title_h <= 0) return 2;
+    int line_h = fastchart_text_line_height(t, font_path, font_size);
+    return 12 + title_h + (title_h - line_h) + line_h / 4;
+}
+
+/* The pixels that a label drawn at (x, y) can cover, w from
+ * fastchart_text_width(). */
+static inline fastchart_box fastchart_label_box(fastchart_target_t *t,
+    const char *font_path, double font_size, int x, int y, bool align_right,
+    int w, const char *text)
+{
+    int h = 0;
+    int line_h = fastchart_text_line_height(t, font_path, font_size);
+    fastchart_text_measure(t, font_path, font_size, text, NULL, &h, NULL, 0);
+    fastchart_box box = {
+        align_right ? x - w : x, y - line_h * 4 / 5,
+        align_right ? x : x + w, y + (h - line_h) + line_h / 4,
+    };
+    return box;
+}
+
+/* The pixels that a chart title can cover; empty without one. */
+static inline fastchart_box fastchart_title_box(fastchart_target_t *t,
+    const char *font_path, double font_size, int title_h, int W, const char *title)
+{
+    fastchart_box box = { 0, 0, 0, 0 };
+    if (title_h <= 0) return box;
+    int w = fastchart_text_width(t, font_path, font_size, title);
+    box = fastchart_label_box(t, font_path, font_size, W / 2 - w / 2 - 1,
+                              12 + title_h, false, w + 2, title);
+    return box;
+}
+
+static inline bool fastchart_boxes_overlap(const fastchart_box *a, const fastchart_box *b)
+{
+    return a->x0 < b->x1 && b->x0 < a->x1 && a->y0 < b->y1 && b->y0 < a->y1;
 }
 
 /* Move the span *a..*b into lo..hi, shortening it if it is too long.
@@ -79,12 +139,17 @@ static inline void fastchart_fit_span(int *a, int *b, int lo, int hi, int min_le
     }
 }
 
-/* Center x for text of width w, kept 2 px inside a canvas W px wide.
- * Text wider than the canvas starts at its left edge. */
-static inline int fastchart_fit_center(int x, int w, int W)
+/* Center x for a label with its baseline at y, moved to keep it 2 px inside
+ * a canvas W px wide. Stays at x where the label is too wide for that, or
+ * beside a title, which it could run into. */
+static inline int fastchart_fit_center(fastchart_target_t *t,
+    const char *font_path, double font_size, const char *text,
+    int x, int y, int W, int title_bottom)
 {
-    int half = w / 2 + 3;
-    if (x > W - half) x = W - half;
+    int half = fastchart_text_width(t, font_path, font_size, text) / 2 + 3;
+    int line_h = fastchart_text_line_height(t, font_path, font_size);
+    if (2 * half > W || y - line_h * 4 / 5 < title_bottom) return x;
+    if (x > W - half) return W - half;
     return x < half ? half : x;
 }
 

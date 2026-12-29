@@ -85,15 +85,15 @@ int fastchart_bullet_render_to_target(fastchart_bullet_obj *self, fastchart_targ
     int bar_y_mid = top_pad + (H - top_pad) / 2;
     int band_y0 = bar_y_mid - band_h / 2;
     int band_y1 = band_y0 + band_h;
+    int title_bottom = fastchart_title_bottom(t, title_font, title_size, title_h);
     if (forced_plot) {
         band_y0 = override_y0;
         band_y1 = override_y1;
     } else if (font) {
         /* Room for the value above, and for the min/max row and the
          * target row below, which are placed further down. */
-        int text_top = title_h > 0 ? top_pad - 7 : 2;
         fastchart_fit_span(&band_y0, &band_y1,
-            text_top + 6 + (int)(size * 1.4),
+            title_bottom + 6 + (int)(size * 1.4),
             H - 2 - (int)(size * (has_target ? 3.0 : 1.5)) - (int)(size / 3.0),
             12);
     }
@@ -166,18 +166,19 @@ int fastchart_bullet_render_to_target(fastchart_bullet_obj *self, fastchart_targ
                             bar_x1, label_y, FASTCHART_ALIGN_RIGHT,
                             max_buf, NULL, 0);
         fastchart_text_draw(t, font, size * 1.1, pal.text,
-                            forced_plot ? vx : fastchart_fit_center(vx,
-                                fastchart_text_width(t, font, size * 1.1, val_buf), W),
+                            forced_plot ? vx : fastchart_fit_center(t, font,
+                                size * 1.1, val_buf, vx, band_y0 - 6, W, title_bottom),
                             band_y0 - 6, FASTCHART_ALIGN_CENTER,
                             val_buf, NULL, 0);
         if (has_target) {
             char *tgt_buf = fastchart_format_double_label(fmt, tgt);
             double tfrac = (tgt - mn) / (mx - mn);
             int tx = bar_x0 + (int)(tfrac * (bar_x1 - bar_x0));
+            int tgt_y = band_y1 + (int)(size * 3.0);
             fastchart_text_draw(t, font, size, pal.text,
-                                forced_plot ? tx : fastchart_fit_center(tx,
-                                    fastchart_text_width(t, font, size, tgt_buf), W),
-                                band_y1 + (int)(size * 3.0),
+                                forced_plot ? tx : fastchart_fit_center(t, font,
+                                    size, tgt_buf, tx, tgt_y, W, title_bottom),
+                                tgt_y,
                                 FASTCHART_ALIGN_CENTER, tgt_buf, NULL, 0);
             efree(tgt_buf);
         }

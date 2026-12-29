@@ -77,6 +77,46 @@ static int chord_bezier_samples(double x0, double y0, double xc, double yc,
     return n_samp;
 }
 
+/* Where the label of a node goes for the given radius of its anchor. */
+static void chord_label_pos(const chord_node_layout *n, double cx, double cy,
+    double r, double size, int *x, int *y, bool *align_right)
+{
+    double mid = n->span_start + n->span_size / 2.0;
+    double lx, ly;
+    chord_pt(cx, cy, r, mid, &lx, &ly);
+    *x = (int)lx;
+    *y = (int)(ly + size * 0.35);
+    *align_right = cos(mid * M_PI / 180.0) < 0;
+}
+
+/* Whether a label overlaps another or the title for the given radius of their
+ * anchors. */
+static bool chord_labels_overlap(const fastchart_chord_obj *self,
+    fastchart_target_t *t, const chord_node_layout *L,
+    const char *font, double size, double cx, double cy, double r,
+    const fastchart_box *title)
+{
+    fastchart_box *boxes = safe_emalloc(self->node_count, sizeof(*boxes), 0);
+    int n = 0;
+    bool overlap = false;
+    for (int i = 0; i < self->node_count && !overlap; i++) {
+        const char *label = self->nodes[i].label;
+        if (L[i].span_size <= 0.0 || !label || !*label) continue;
+        int x, y;
+        bool align_right;
+        chord_label_pos(&L[i], cx, cy, r, size, &x, &y, &align_right);
+        boxes[n] = fastchart_label_box(t, font, size, x, y, align_right,
+            fastchart_text_width(t, font, size, label), label);
+        overlap = fastchart_boxes_overlap(title, &boxes[n]);
+        for (int j = 0; j < n && !overlap; j++) {
+            overlap = fastchart_boxes_overlap(&boxes[j], &boxes[n]);
+        }
+        n++;
+    }
+    efree(boxes);
+    return overlap;
+}
+
 int fastchart_chord_render_to_target(fastchart_chord_obj *self, fastchart_target_t *t)
 {
     fastchart_palette pal;
@@ -163,7 +203,11 @@ int fastchart_chord_render_to_target(fastchart_chord_obj *self, fastchart_target
     if (font && !forced_plot) {
         /* Shrink the circle until the labels beside it end inside the
          * canvas. Skip a label that would take less than half the radius,
-         * or less than 20 px. */
+         * or less than 20 px. Keep the size where a label would then
+         * overlap another, since they get closer on a smaller circle, or
+         * the title. */
+        fastchart_box title = fastchart_title_box(t, title_font, title_size,
+            title_h, W, title_h > 0 ? ZSTR_VAL(self->title) : NULL);
         double least = R / 2.0 > 20.0 ? R / 2.0 : 20.0;
         double fit = R;
         for (int i = 0; i < self->node_count; i++) {
@@ -177,7 +221,10 @@ int fastchart_chord_render_to_target(fastchart_chord_obj *self, fastchart_target
                 fit = room / c - label_gap;
             }
         }
-        R = fit;
+        if (fit < R && !chord_labels_overlap(self, t, L, font, size,
+                                             cx, cy, fit + label_gap, &title)) {
+            R = fit;
+        }
     }
     double R_in = R - band / 2.0 - 2.0;     /* ribbon attach radius */
     if (forced_plot && R_in < 1.0) { efree(L); return 0; }
@@ -281,13 +328,11 @@ int fastchart_chord_render_to_target(fastchart_chord_obj *self, fastchart_target
                              L[i].span_start, L[i].span_start + L[i].span_size,
                              color, 0, (int)band);
         if (font && self->nodes[i].label) {
-            double mid = L[i].span_start + L[i].span_size / 2.0;
-            double lx, ly;
-            chord_pt(cx, cy, R + label_gap, mid, &lx, &ly);
-            double mrad = mid * M_PI / 180.0;
-            int align = cos(mrad) >= 0 ? FASTCHART_ALIGN_LEFT : FASTCHART_ALIGN_RIGHT;
-            fastchart_text_draw(t, font, size, pal.text,
-                                (int)lx, (int)(ly + size * 0.35), align,
+            int lx, ly;
+            bool align_right;
+            chord_label_pos(&L[i], cx, cy, R + label_gap, size, &lx, &ly, &align_right);
+            fastchart_text_draw(t, font, size, pal.text, lx, ly,
+                                align_right ? FASTCHART_ALIGN_RIGHT : FASTCHART_ALIGN_LEFT,
                                 self->nodes[i].label, NULL, 0);
         }
     }
