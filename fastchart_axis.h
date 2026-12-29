@@ -16,6 +16,7 @@
 #include "php_fastchart.h"
 #include "fastchart_palette.h"
 #include "fastchart_target.h"
+#include "fastchart_text.h"
 
 #define FASTCHART_MAX_TICKS 16
 
@@ -346,6 +347,19 @@ void fastchart_push_image_map_poly(fastchart_obj *b, int idx,
  * call this once at the top of draw(). */
 void fastchart_reset_image_map_areas(fastchart_obj *b);
 void fastchart_reserve_image_map_areas(fastchart_obj *b, int cap);
+
+/* Baseline and alignment of a tick label below the X axis at the chart's
+ * setXAxisLabelAngle(). `label_h` is the ascender height in pixels. */
+void fastchart_x_label_anchor(const fastchart_target_t *t,
+                              const fastchart_obj *chart,
+                              const fastchart_rect *plot, int label_h,
+                              int *y, fastchart_align *align);
+
+/* Draw one X tick label at the chart's setXAxisLabelAngle(). */
+void fastchart_draw_x_label(fastchart_target_t *t, const fastchart_obj *chart,
+                            const char *font, double size, int color,
+                            int x, int y, fastchart_align align,
+                            const char *text);
 
 /* Numeric X axis (ticks + gridlines + labels) for charts that put the
  * value axis on X (horizontal-bar). Mirror of fastchart_draw_y_axis. */

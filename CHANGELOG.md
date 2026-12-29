@@ -12,6 +12,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `BubbleChart` draws the numbers, tick marks and gridlines of its X axis. It
   drew only the axis line and ignored `setXAxisLabelFormat()`.
 - `BubbleChart` with `setZeroShelf(true)` marks x = 0 as well as y = 0.
+- `setXAxisLabelAngle()` rotates the numeric X labels of `ScatterChart`,
+  `BubbleChart`, `VectorChart` and horizontal `BarChart`. They stayed level,
+  above a strip left empty for them.
+- Horizontal `BarChart` with `setXAxisLabelAngle()` no longer shortens the plot
+  to fit the category names, which are on its Y axis.
+- `VectorChart` hides its tick labels with `setTickMode()` `TICK_NONE` or
+  `TICK_POINTS`.
 - `VectorChart` X tick labels keep a gap of at least half a text height. Where
   they don't all fit, every second or third tick is labeled, or fewer.
 - The `setYAxisRange()` docs say when a forced maximum is labeled. `ParetoChart`
