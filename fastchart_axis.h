@@ -348,6 +348,10 @@ void fastchart_push_image_map_poly(fastchart_obj *b, int idx,
 void fastchart_reset_image_map_areas(fastchart_obj *b);
 void fastchart_reserve_image_map_areas(fastchart_obj *b, int cap);
 
+/* Height that the lines after the first add to `text`: 0 for one line. */
+int fastchart_extra_lines_height(fastchart_target_t *t, const char *font,
+                                 double size, const char *text);
+
 /* Baseline and alignment of a tick label below the X axis at the chart's
  * setXAxisLabelAngle(). `label_h` is the ascender height in pixels. */
 void fastchart_x_label_anchor(const fastchart_target_t *t,

@@ -239,8 +239,8 @@ int fastchart_text_draw_rotated(fastchart_target_t *t,
      * Each line's anchor is offset PERPENDICULAR to the rotation
      * direction so the lines stack along the rotated y-axis. For
      * rotation by angle θ (CCW), a vertical line-step of S becomes:
-     *   delta_x = -S * sin(θ)
-     *   delta_y =  S * cos(θ)
+     *   delta_x = S * sin(θ)
+     *   delta_y = S * cos(θ)
      * One element with raw \n bytes would not work: SVG <text>
      * collapses \n to whitespace, while measure() reports the
      * multi-line height. */
@@ -283,7 +283,7 @@ int fastchart_text_draw_rotated(fastchart_target_t *t,
 
         if (len > 0) {
             double offset = line_no * line_step;
-            double line_x = (double)x - offset * sin_t;
+            double line_x = (double)x + offset * sin_t;
             double line_y = (double)y + offset * cos_t;
 #ifdef HAVE_FASTCHART_PDF
             if (t->kind == FASTCHART_TARGET_PDF) {

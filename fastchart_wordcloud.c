@@ -304,16 +304,19 @@ int fastchart_wordcloud_render_to_target(fastchart_wordcloud_obj *self, fastchar
         int color = self->words[wi].color_rgb >= 0
             ? fastchart_target_color_rgb(t, self->words[wi].color_rgb)
             : pal.series[wi % FASTCHART_PALETTE_SERIES_N];
+        /* First baseline that centres every line on the glyph box. */
+        double extra = fastchart_extra_lines_height(t, font, fs, text);
+        double drop = (th - extra) * 0.35 - extra / 2.0;
         if (vertical) {
             /* 90 deg CCW about a pivot offset so the glyph box centres
              * on (bx, by) after rotation. */
             fastchart_text_draw_rotated(t, font, fs, color,
-                                        (int)(bx + th * 0.35), (int)by,
+                                        (int)(bx + drop), (int)by,
                                         FASTCHART_ALIGN_CENTER, 90.0,
                                         text, NULL, 0);
         } else {
             fastchart_text_draw(t, font, fs, color,
-                                (int)bx, (int)(by + th * 0.35),
+                                (int)bx, (int)(by + drop),
                                 FASTCHART_ALIGN_CENTER, text, NULL, 0);
         }
     }

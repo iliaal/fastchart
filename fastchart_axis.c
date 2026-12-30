@@ -428,6 +428,19 @@ int fastchart_tick_label_width(fastchart_target_t *t,
     return widest > min_w ? widest : min_w;
 }
 
+int fastchart_extra_lines_height(fastchart_target_t *t, const char *font,
+                                 double size, const char *text)
+{
+    int lines = 0, one = 0, two = 0;
+    for (; *text; text++) lines += *text == '\n';
+    if (lines == 0
+        || fastchart_text_measure(t, font, size, "x", NULL, &one, NULL, 0) != 0
+        || fastchart_text_measure(t, font, size, "x\nx", NULL, &two, NULL, 0) != 0) {
+        return 0;
+    }
+    return lines * (two - one);
+}
+
 /* Defined with the time axis drawer below, whose ticks and labels it measures. */
 static int time_axis_margins(fastchart_target_t *t, const fastchart_obj *chart,
                              const char *font, double size, int label_h,
@@ -558,6 +571,11 @@ void fastchart_compute_layout_ex(fastchart_obj *chart, fastchart_target_t *t,
                      t, chart, axis_font, axis_size, chart->y_axis_label_format,
                      labeled.y2, probe_w)
                + tick_mark_len + y_label_pad;
+        /* The title's later lines run from the edge toward these labels. */
+        if (chart->y_axis_title2) {
+            right += fastchart_extra_lines_height(
+                t, axis_font, axis_title_size, ZSTR_VAL(chart->y_axis_title2));
+        }
     } else if (labels_drawn && has_y_axis && has_x_axis && probe_ok
                && left > right * 2) {
         /* Anchor right margin at left / 2 (visual 2:1 ratio of left to
@@ -650,6 +668,33 @@ void fastchart_compute_layout_ex(fastchart_obj *chart, fastchart_target_t *t,
         }
         /* The time axis draws them a text height below its tick marks. */
         if (labeled.time && chart->x_axis_label_angle != 0) needed += probe_h;
+
+        /* The lines after a label's first run below it, or, rotated, to its
+         * right. The caller doesn't say which category labels it draws. */
+        int more = 0;
+        if (chart->x_axis_visible && (chart->tick_mode & FASTCHART_TICK_LABELS)) {
+            if (labeled.x || labeled.time) {
+                if (chart->x_axis_label_format) {
+                    more = fastchart_extra_lines_height(
+                        t, axis_font, axis_size, ZSTR_VAL(chart->x_axis_label_format));
+                }
+            } else {
+                for (int i = 0; cat_x_labels && i < n_cat_x_labels; i++) {
+                    if (!cat_x_labels[i]) continue;
+                    int h = fastchart_extra_lines_height(t, axis_font, axis_size,
+                                                         cat_x_labels[i]);
+                    if (h > more) more = h;
+                }
+            }
+        }
+        if (more > 0) {
+            if (more > H / 3) more = H / 3;
+            int across = chart->x_axis_label_angle == 0 ? 0
+                : chart->x_axis_label_angle == 45 ? (int)(more * 0.707) : more;
+            if (chart->x_axis_label_angle != 90) needed += across ? across : more;
+            /* Letters such as "g" reach a little below their line. */
+            if (across && right < across + probe_h / 2) right = across + probe_h / 2;
+        }
         bottom += needed;
     }
 
@@ -1675,7 +1720,9 @@ void fastchart_draw_axis_titles(fastchart_target_t *t, fastchart_obj *chart,
         double size = fastchart_resolve_font_size(chart, FC_FONT_AXIS, base * 1.1);
         if (font) {
             int cx = (plot->x0 + plot->x1) / 2;
-            int baseline = H - MARGIN_BOTTOM_PAD - 2;
+            int baseline = H - MARGIN_BOTTOM_PAD - 2
+                         - fastchart_extra_lines_height(t, font, size,
+                                                        ZSTR_VAL(chart->x_axis_title));
             fastchart_text_draw(t, font, size, color,
                                 cx, baseline, FASTCHART_ALIGN_CENTER,
                                 ZSTR_VAL(chart->x_axis_title), NULL, 0);

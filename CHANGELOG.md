@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Rotated text with line breaks reads in order. The second line of a Y-axis
+  title was drawn off the canvas, that of X labels at 90 degrees left of the
+  first, and at 45 degrees on top of it. `ArcDiagram` and `WordCloud` too.
+- Later lines of an X-axis title or right-hand Y-axis title no longer run off
+  the canvas. X labels get room for theirs, up to a third of the canvas height,
+  except on `ParetoChart`, `ViolinPlot` and `MarimekkoChart`.
+- `WordCloud` centers a word with line breaks in its space. Its later lines ran
+  over other words or off the canvas.
+
 ## [1.9.3] - 2026-12-29
 
 ### Fixed
