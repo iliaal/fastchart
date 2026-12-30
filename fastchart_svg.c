@@ -43,6 +43,72 @@
 #define FC_APPENDS(buf, s) \
 	smart_str_appendl((buf), "" s "", sizeof("" s "") - 1)
 
+static const char fc_digit_pairs[201] =
+	"0001020304050607080910111213141516171819"
+	"2021222324252627282930313233343536373839"
+	"4041424344454647484950515253545556575859"
+	"6061626364656667686970717273747576777879"
+	"8081828384858687888990919293949596979899";
+
+/* Most SVG coordinates have at most four integer digits. Two digits per
+ * step avoid the per-digit division loop. */
+static zend_always_inline size_t fc_put_uint(char *out, zend_ulong u)
+{
+	size_t n = 0;
+	if (EXPECTED(u < 10000)) {
+		unsigned v = (unsigned)u;
+		if (v < 10) {
+			out[0] = (char)('0' + v);
+			return 1;
+		}
+		if (v >= 100) {
+			unsigned hi = v / 100;
+			v -= hi * 100;
+			if (hi >= 10) {
+				memcpy(out, fc_digit_pairs + 2 * hi, 2);
+				n = 2;
+			} else {
+				out[0] = (char)('0' + hi);
+				n = 1;
+			}
+			memcpy(out + n, fc_digit_pairs + 2 * v, 2);
+			return n + 2;
+		}
+		memcpy(out, fc_digit_pairs + 2 * v, 2);
+		return 2;
+	}
+	char rev[MAX_LENGTH_OF_LONG + 1];
+	int k = 0;
+	while (u >= 100) {
+		zend_ulong q = u / 100;
+		unsigned r = (unsigned)(u - q * 100);
+		rev[k++] = fc_digit_pairs[2 * r + 1];
+		rev[k++] = fc_digit_pairs[2 * r];
+		u = q;
+	}
+	if (u >= 10) {
+		rev[k++] = fc_digit_pairs[2 * u + 1];
+		rev[k++] = fc_digit_pairs[2 * u];
+	} else {
+		rev[k++] = (char)('0' + u);
+	}
+	while (k) out[n++] = rev[--k];
+	return n;
+}
+
+static zend_always_inline void fc_append_int(smart_str *buf, zend_long v)
+{
+	char tmp[24];
+	size_t n = 0;
+	zend_ulong u = (zend_ulong)v;
+	if (v < 0) {
+		tmp[n++] = '-';
+		u = (zend_ulong)0 - u;
+	}
+	n += fc_put_uint(tmp + n, u);
+	smart_str_appendl(buf, tmp, n);
+}
+
 void fc_svg_fmt_num(smart_str *buf, double v)
 {
     /* %.1f-equivalent, locale-independent and allocation-free: this is the
@@ -64,12 +130,18 @@ void fc_svg_fmt_num(smart_str *buf, double v)
     int d = (int)nearbyint((av - (double)ip) * 10.0);    /* first decimal */
     if (d >= 10) { ip++; d -= 10; }                      /* tail rounded to 1.0 */
     if (ip == 0 && d == 0) { smart_str_appendc(buf, '0'); return; }  /* -0.0x -> 0 */
-    if (neg) smart_str_appendc(buf, '-');
-    smart_str_append_long(buf, (zend_long)ip);
+    char out[32];
+    size_t n = 0;
+    if (neg) out[n++] = '-';
+    zend_long zl = (zend_long)ip;
+    zend_ulong magnitude = zl < 0 ? (zend_ulong)0 - (zend_ulong)zl : (zend_ulong)zl;
+    if (UNEXPECTED(zl < 0)) out[n++] = '-';
+    n += fc_put_uint(out + n, magnitude);
     if (d) {
-        smart_str_appendc(buf, '.');
-        smart_str_appendc(buf, (char)('0' + d));
+        out[n++] = '.';
+        out[n++] = (char)('0' + d);
     }
+    smart_str_appendl(buf, out, n);
 }
 
 void fc_svg_fmt_color(smart_str *buf, uint32_t rgba)
@@ -96,9 +168,9 @@ void fc_svg_fmt_color(smart_str *buf, uint32_t rgba)
      * occur since a*2000 is even and 255*(2k+1) is odd), matching the
      * previous "%.3f" output byte-for-byte with no locale fixup. */
     FC_APPENDS(buf, "rgba(");
-    smart_str_append_long(buf, (zend_long)r); smart_str_appendc(buf, ',');
-    smart_str_append_long(buf, (zend_long)g); smart_str_appendc(buf, ',');
-    smart_str_append_long(buf, (zend_long)b); smart_str_appendc(buf, ',');
+    fc_append_int(buf, (zend_long)r); smart_str_appendc(buf, ',');
+    fc_append_int(buf, (zend_long)g); smart_str_appendc(buf, ',');
+    fc_append_int(buf, (zend_long)b); smart_str_appendc(buf, ',');
     int mille = (a * 1000 + 127) / 255;   /* alpha in thousandths, 0..996 */
     char ftmp[5];
     ftmp[0] = '0';
@@ -356,9 +428,9 @@ void fc_svg_emit_polygon(smart_str *buf,
     FC_APPENDS(buf, "<polygon points=\"");
     for (int i = 0; i < n; i++) {
         if (i) smart_str_appendc(buf, ' ');
-        smart_str_append_long(buf, xs[i]);
+        fc_append_int(buf, xs[i]);
         smart_str_appendc(buf, ',');
-        smart_str_append_long(buf, ys[i]);
+        fc_append_int(buf, ys[i]);
     }
     smart_str_appendc(buf, '"');
     fc_svg_emit_fill_stroke(buf, rgba, fill, thickness);
@@ -373,9 +445,9 @@ void fc_svg_emit_polyline(smart_str *buf,
     FC_APPENDS(buf, "<polyline points=\"");
     for (int i = 0; i < n; i++) {
         if (i) smart_str_appendc(buf, ' ');
-        smart_str_append_long(buf, xs[i]);
+        fc_append_int(buf, xs[i]);
         smart_str_appendc(buf, ',');
-        smart_str_append_long(buf, ys[i]);
+        fc_append_int(buf, ys[i]);
     }
     FC_APPENDS(buf, "\" fill=\"none\" stroke=\"");
     fc_svg_fmt_color(buf, rgba);
@@ -609,14 +681,12 @@ static size_t fc_fmt_num2(char *out, double v)
 	zend_long zl = (zend_long)ip;
 	zend_ulong u = (zend_ulong)zl;
 	if (zl < 0) { out[n++] = '-'; u = (zend_ulong)0 - u; }
-	char rev[MAX_LENGTH_OF_LONG];
-	int k = 0;
-	do { rev[k++] = (char)('0' + u % 10); u /= 10; } while (u);
-	while (k) out[n++] = rev[--k];
+	n += fc_put_uint(out + n, u);
 	if (d) {
 		out[n++] = '.';
-		out[n++] = (char)('0' + d / 10);
-		if (d % 10) out[n++] = (char)('0' + d % 10);
+		out[n++] = fc_digit_pairs[2 * d];
+		if (fc_digit_pairs[2 * d + 1] != '0')
+			out[n++] = fc_digit_pairs[2 * d + 1];
 	}
 	return n;
 }
@@ -1031,9 +1101,9 @@ void fc_svg_emit_gradient_polygon_ref(smart_str *buf, const char *id_ns,
     FC_APPENDS(buf, "<polygon points=\"");
     for (int i = 0; i < n; i++) {
         if (i) smart_str_appendc(buf, ' ');
-        smart_str_append_long(buf, xs[i]);
+        fc_append_int(buf, xs[i]);
         smart_str_appendc(buf, ',');
-        smart_str_append_long(buf, ys[i]);
+        fc_append_int(buf, ys[i]);
     }
     FC_APPENDS(buf, "\" fill=\"url(#");
     if (id_ns && *id_ns) smart_str_appends(buf, id_ns);
