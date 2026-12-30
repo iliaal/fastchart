@@ -8,6 +8,9 @@ hard_timeout=0
 <?php
 require_once __DIR__ . '/_codecs.inc';
 fc_require_codecs('Jpeg');
+require __DIR__ . '/_encoder_timeout.inc';
+/* The kernel delivers CPU-time deadlines late on a busy machine; 691 covers those builds. */
+if (!fastchartTimeoutUsesWallClock()) echo 'skip needs a wall-clock deadline';
 ?>
 --FILE--
 <?php

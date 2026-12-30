@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Performance
+
+- `renderSvg()` writes coordinate and glyph-path numbers and translucent color
+  channels two digits at a time. A 1,000-point area chart took 0.114 ms, not
+  0.146 ms (median of five runs), on Linux x86-64; same SVG.
+
 ### Fixed
 
 - Rotated text with line breaks reads in order. The second line of a Y-axis
@@ -17,6 +23,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   except on `ParetoChart`, `ViolinPlot` and `MarimekkoChart`.
 - `WordCloud` centers a word with line breaks in its space. Its later lines ran
   over other words or off the canvas.
+
+## [1.9.4] - 2026-12-30
+
+### Fixed
+
+- `SankeyChart` moves its columns inward for node labels that were cut at the
+  left or right edge, unless a label would then run into another column or the
+  title. The plot keeps at least a quarter of the canvas width.
+- `ChordDiagram` draws a smaller circle, down to half its size, for node labels
+  that were cut at the left or right edge, unless labels would then overlap.
+- `BulletChart` with a title at 560 x 120 no longer cuts the target value at the
+  bottom edge. Wide values near the end of the bar stay inside the canvas where
+  the title leaves room.
+- `LinearMeter` no longer cuts wide or high labels where the bar can move to
+  make room. At 400 x 120 with a title, the value no longer overlaps the title.
+- The encoder timeout tests no longer fail at random on busy build machines
+  (#172).
 
 ## [1.9.3] - 2026-12-29
 
@@ -1979,7 +2002,8 @@ JPEG quality). 118 / 118 phpts pass.
 ### Added
 - Initial public release of fastchart.
 
-[Unreleased]: https://github.com/iliaal/fastchart/compare/1.9.3...HEAD
+[Unreleased]: https://github.com/iliaal/fastchart/compare/1.9.4...HEAD
+[1.9.4]: https://github.com/iliaal/fastchart/releases/tag/1.9.4
 [1.9.3]: https://github.com/iliaal/fastchart/releases/tag/1.9.3
 [1.9.2]: https://github.com/iliaal/fastchart/releases/tag/1.9.2
 [1.9.1]: https://github.com/iliaal/fastchart/releases/tag/1.9.1
