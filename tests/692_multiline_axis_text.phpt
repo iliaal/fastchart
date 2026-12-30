@@ -65,6 +65,22 @@ function right(string $title): LineChart {
     return line()->setSeries([['data' => [1, 5]], ['data' => [1e5, 9e5], 'axis' => 'right']])
         ->setSecondaryYAxis(true)->setSecondaryYAxisTitle($title);
 }
+/** How many pairs of lines of text cover the same pixels. */
+function touching(Chart $chart): int {
+    $boxes = ink($chart);
+    $touching = 0;
+    foreach ($boxes as $i => $a) {
+        foreach (array_slice($boxes, $i + 1) as $b) {
+            $touching += min($a[2], $b[2]) - max($a[0], $b[0]) > 1 && min($a[3], $b[3]) - max($a[1], $b[1]) > 1;
+        }
+    }
+    return $touching;
+}
+/** Where a line of text is anchored: [x, y]. */
+function anchor(Chart $chart, string $text): array {
+    preg_match('/<text x="(\S+)" y="(\S+)"[^>]*>' . $text . '</', $chart->setSvgTextMode(Chart::SVG_TEXT_NATIVE)->renderSvg(), $m);
+    return [(float)$m[1], (float)$m[2]];
+}
 /** Position and size of the plot area. */
 function plot(Chart $chart): array {
     preg_match('/<rect x="([1-9]\d*)" y="(\d+)" width="(\d+)" height="(\d+)"/', $chart->renderSvg(), $m);
@@ -77,9 +93,14 @@ foreach (["Aa\nBb", "Aa\nmid\nBb"] as $title) {
     echo 'y: ', second(line(y: $title), 'Aa', 'Bb'), ', ', clipped(line(y: $title), 10), "\n";
     echo 'right: ', second(right($title), 'Aa', 'Bb'), ', ', clipped(right($title), 10), "\n";
 }
-/* The plot gives up the same width for each line after the first. */
-[$one, $two, $three] = array_map(fn($t) => plot(right($t))[2], ["Aa", "Aa\nBb", "Aa\nmid\nBb"]);
-echo 'room on the right: ', $one > $two && $one - $two === $two - $three ? 'ok' : "$one $two $three", "\n";
+/* The right-hand title's lines stay clear of wide tick labels. */
+foreach (["Aa\nBb", "Aa\nmid\nBb"] as $title) {
+    foreach (['%.0f', '%.0f USD'] as $format) {
+        $boxes = ink(right($title)->setFontSize(16)->setYAxisLabelFormat($format));
+        $lines = array_splice($boxes, -substr_count($title, "\n") - 1);
+        echo "right title beside \"$format\": ", min(array_column($lines, 0)) > max(array_column($boxes, 2)) ? 'clear' : 'over the labels', "\n";
+    }
+}
 
 echo "-- X labels\n";
 $names = ["Aa\nBb", "gypsy\nquay", "East\nof\nthe old town"];
@@ -90,11 +111,25 @@ $charts = [
     'scatter' => fn() => (new ScatterChart(W, H))->setPoints([[0, 1], [9, 5]])->setYAxisVisible(false)->setXAxisLabelFormat("%.0f\nkg\nquay"),
     'stock' => fn() => (new StockChart(W, H))->setOhlcv([[0, 10, 14, 8, 11], [864000, 10, 14, 8, 11]])->setXAxisLabelFormat("%.0f\nsec"),
 ];
+/* Short tick labels leave a two-line title enough room already. */
+$short = fn(string $title) => plot(right($title)->setSeries([['data' => [1, 5]], ['data' => [1, 9], 'axis' => 'right']]));
+echo 'right title beside short labels: ', $short("Aa\nBb") === $short('Aa') ? 'same plot' : 'smaller plot', "\n";
 foreach ([0, 45, 90] as $angle) {
     echo "$angle: ", second($charts['line']()->setXAxisLabelAngle($angle), 'Aa', 'Bb'), "\n";
     foreach ($charts as $name => $make) {
         echo "  $name: ", clipped($make()->setXAxisLabelAngle($angle), 8), "\n";
     }
+}
+/* The first tick's lines have room on the left. */
+foreach (['scatter' => "%.0f\na\nb\nc\nd\ne", 'stock' => "%.0f\na\nb\nc\nd\ne"] as $name => $format) {
+    foreach ([45, 90] as $angle) {
+        echo "$name with six lines at $angle: ", clipped($charts[$name]()->setXAxisLabelFormat($format)->setXAxisLabelAngle($angle), 12), "\n";
+    }
+}
+/* A rotated label's last line stands at the tick, where a one-line label does. */
+foreach ([45, 90] as $angle) {
+    $last = fn(string $label) => anchor(line()->setCategoryLabels(['a', $label, 'c'])->setXAxisLabelAngle($angle), 'Bb')[0];
+    echo "$angle: last line ", abs($last("Aa\nmid\nBb") - $last('Bb')) <= 1 ? 'at the tick' : 'off the tick', "\n";
 }
 /* No room is taken for labels that aren't drawn. */
 foreach (['tick mode' => fn($c) => $c->setTickMode(Chart::TICK_POINTS), 'hidden axis' => fn($c) => $c->setXAxisVisible(false)] as $name => $set) {
@@ -105,26 +140,36 @@ $size = fn(array $names, int $angle = 0) => plot(line()->setCategoryLabels($name
 echo 'longest label first or last: ', $size(["a\nb\nc", 'a', 'b']) === $size(['a', 'b', "a\nb\nc"]) ? 'same plot' : 'different plot', "\n";
 /* At 90 degrees more lines take width, not height. */
 echo '90 degrees: ', $size(["a\nb\nc", 'a', 'b'], 90) === $size(['a', 'a', 'b'], 90) ? 'same height' : 'less height', "\n";
+/* At 45 degrees short lines fit in the room that a one-line label gets. */
+echo '45 degrees: ', $size(["a\nb", 'a', 'b'], 45) === $size(['a', 'a', 'b'], 45) ? 'same height' : 'less height', ', ',
+    $size([str_repeat("abc\n", 5) . 'abc', 'a', 'b'], 45) < $size(['a', 'a', 'b'], 45) ? 'less height' : 'same height', " for six lines\n";
+echo 'line break at the end: ', $size(["a\n", 'a', 'b']) === $size(['a', 'a', 'b']) ? 'same height' : 'less height', "\n";
 /* Many lines leave some of the plot. */
 echo 'forty lines: ', plot(line()->setCategoryLabels([str_repeat("a\n", 39) . 'a']))[3] > H / 3 ? 'plot kept' : 'plot lost', "\n";
 
 echo "-- other rotated text\n";
 $arc = (new ArcDiagram(W, H))->setNodes([['label' => "Aa\nBb"], ['label' => 'c']])->setLinks([['from' => 0, 'to' => 1, 'value' => 1]]);
 echo 'arc: ', second($arc, 'Aa', 'Bb'), "\n";
+/* The last node's label stays inside the right edge, and one above a node stays off it. */
+$three = fn(int $side, string $label = "Aa\nmid\nBb") => (new ArcDiagram(W, H))->setFontSize(18)->setOrientation($side)
+    ->setNodes([['label' => 'c'], ['label' => $label]])->setLinks([['from' => 0, 'to' => 1, 'value' => 1]]);
+foreach (['split' => ArcDiagram::ORIENT_SPLIT, 'down' => ArcDiagram::ORIENT_DOWN] as $name => $side) {
+    echo "arc $name: ", clipped($three($side), 4), "\n";
+}
+echo 'arc with letters below the line: ', clipped($three(ArcDiagram::ORIENT_SPLIT, "a_\na_\na_")->setFontSize(24), 4), "\n";
+preg_match_all('/<circle cx="\S+" cy="(\S+)"/', $three(ArcDiagram::ORIENT_DOWN)->renderSvg(), $nodes);
+echo 'arc down: last line ', anchor($three(ArcDiagram::ORIENT_DOWN), 'Bb')[1] < (float)$nodes[1][0] ? 'above' : 'below', " its node\n";
+/* A lone word is near the middle of the canvas, both of its lines together. */
+$lone = ink((new WordCloud(W, H))->setOrientation(WordCloud::ORIENT_HORIZONTAL)->setWords([['text' => "Ag\nAg", 'weight' => 1]]));
+$middle = ($lone[0][1] + $lone[1][3]) / 2;
+echo 'lone word: ', abs($middle - H / 2) < 10 ? 'centered' : "at $middle", "\n";
 $cloud = fn() => (new WordCloud(W, H))->setOrientation(WordCloud::ORIENT_MIXED)->setWords([
     ['text' => "alpha\nbeta", 'weight' => 9], ['text' => "Aa\nmid\nBb", 'weight' => 5],
     ['text' => "delta\nrays", 'weight' => 8], ['text' => 'one', 'weight' => 7],
     ['text' => "north\npole", 'weight' => 7], ['text' => 'two', 'weight' => 6],
 ]);
 echo 'cloud: ', second($cloud(), 'Aa', 'Bb'), ', ', clipped($cloud(), 11), "\n";
-$boxes = ink($cloud());
-$touching = 0;
-foreach ($boxes as $i => $a) {
-    foreach (array_slice($boxes, $i + 1) as $b) {
-        $touching += min($a[2], $b[2]) - max($a[0], $b[0]) > 1 && min($a[3], $b[3]) - max($a[1], $b[1]) > 1;
-    }
-}
-echo "overlapping words: $touching\n";
+echo "overlapping words: ", touching($cloud()), "\n";
 ?>
 --EXPECT--
 -- titles
@@ -134,8 +179,12 @@ right: left, inside
 x: below, inside
 y: right, inside
 right: left, inside
-room on the right: ok
+right title beside "%.0f": clear
+right title beside "%.0f USD": clear
+right title beside "%.0f": clear
+right title beside "%.0f USD": clear
 -- X labels
+right title beside short labels: same plot
 0: below
   line: inside
   boxplot: inside
@@ -154,12 +203,25 @@ room on the right: ok
   waterfall: inside
   scatter: inside
   stock: inside
+scatter with six lines at 45: inside
+scatter with six lines at 90: inside
+stock with six lines at 45: inside
+stock with six lines at 90: inside
+45: last line at the tick
+90: last line at the tick
 tick mode: same plot
 hidden axis: same plot
 longest label first or last: same plot
 90 degrees: same height
+45 degrees: same height, less height for six lines
+line break at the end: same height
 forty lines: plot kept
 -- other rotated text
 arc: right below
+arc split: inside
+arc down: inside
+arc with letters below the line: inside
+arc down: last line above its node
+lone word: centered
 cloud: right, inside
 overlapping words: 0

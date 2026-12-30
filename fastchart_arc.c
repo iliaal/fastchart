@@ -173,6 +173,19 @@ int fastchart_arc_render_to_target(fastchart_arc_obj *self, fastchart_target_t *
             int ly = labels_below
                 ? cy + r + (int)(size * 0.6)
                 : cy - r - (int)(size * 0.2);
+            /* Later lines run down and to the right. Keep them off the node
+             * above a label and inside the right edge below one. */
+            int more = (int)(0.707 * fastchart_extra_lines_height(
+                t, font, size, self->nodes[i].label));
+            if (more > 0) {
+                int reach = more + fastchart_text_line_height(t, font, size) / 4;
+                if (!labels_below) {
+                    cx -= more;
+                    ly -= reach;
+                } else if (cx > W - 1 - reach) {
+                    cx = W - 1 - reach;
+                }
+            }
             fastchart_text_draw_rotated(t, font, size, pal.text,
                                         cx, ly, FASTCHART_ALIGN_RIGHT, 45.0,
                                         self->nodes[i].label, NULL, 0);

@@ -304,9 +304,10 @@ int fastchart_wordcloud_render_to_target(fastchart_wordcloud_obj *self, fastchar
         int color = self->words[wi].color_rgb >= 0
             ? fastchart_target_color_rgb(t, self->words[wi].color_rgb)
             : pal.series[wi % FASTCHART_PALETTE_SERIES_N];
-        /* First baseline that centres every line on the glyph box. */
+        /* First baseline that centres every line on the glyph box. One-line
+         * words sit a little lower in theirs. */
         double extra = fastchart_extra_lines_height(t, font, fs, text);
-        double drop = (th - extra) * 0.35 - extra / 2.0;
+        double drop = (th - extra) * (extra > 0 ? 0.28 : 0.35) - extra / 2.0;
         if (vertical) {
             /* 90 deg CCW about a pivot offset so the glyph box centres
              * on (bx, by) after rotation. */
