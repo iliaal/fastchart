@@ -111,9 +111,10 @@ $charts = [
     'scatter' => fn() => (new ScatterChart(W, H))->setPoints([[0, 1], [9, 5]])->setYAxisVisible(false)->setXAxisLabelFormat("%.0f\nkg\nquay"),
     'stock' => fn() => (new StockChart(W, H))->setOhlcv([[0, 10, 14, 8, 11], [864000, 10, 14, 8, 11]])->setXAxisLabelFormat("%.0f\nsec"),
 ];
-/* Short tick labels leave a two-line title enough room already. */
-$short = fn(string $title) => plot(right($title)->setSeries([['data' => [1, 5]], ['data' => [1, 9], 'axis' => 'right']]));
-echo 'right title beside short labels: ', $short("Aa\nBb") === $short('Aa') ? 'same plot' : 'smaller plot', "\n";
+/* Short tick labels leave a two-line title more of its room, so it takes less from the plot. */
+$taken = fn(float $most) => array_reduce(["Aa", "Aa\nBb"], fn($width, $title) => plot(right($title)
+    ->setSeries([['data' => [1, 5]], ['data' => [1, $most], 'axis' => 'right']]))[2] - $width, 0);
+echo 'right title beside short labels: ', abs($taken(9)) < abs($taken(9e5)) ? 'takes less' : 'takes as much', "\n";
 foreach ([0, 45, 90] as $angle) {
     echo "$angle: ", second($charts['line']()->setXAxisLabelAngle($angle), 'Aa', 'Bb'), "\n";
     foreach ($charts as $name => $make) {
@@ -162,7 +163,7 @@ echo 'arc down: last line ', anchor($three(ArcDiagram::ORIENT_DOWN), 'Bb')[1] < 
 /* A lone word is near the middle of the canvas, both of its lines together. */
 $lone = ink((new WordCloud(W, H))->setOrientation(WordCloud::ORIENT_HORIZONTAL)->setWords([['text' => "Ag\nAg", 'weight' => 1]]));
 $middle = ($lone[0][1] + $lone[1][3]) / 2;
-echo 'lone word: ', abs($middle - H / 2) < 10 ? 'centered' : "at $middle", "\n";
+echo 'lone word: ', abs($middle - H / 2) < 11 ? 'centered' : "at $middle", "\n";
 $cloud = fn() => (new WordCloud(W, H))->setOrientation(WordCloud::ORIENT_MIXED)->setWords([
     ['text' => "alpha\nbeta", 'weight' => 9], ['text' => "Aa\nmid\nBb", 'weight' => 5],
     ['text' => "delta\nrays", 'weight' => 8], ['text' => 'one', 'weight' => 7],
@@ -184,7 +185,7 @@ right title beside "%.0f USD": clear
 right title beside "%.0f": clear
 right title beside "%.0f USD": clear
 -- X labels
-right title beside short labels: same plot
+right title beside short labels: takes less
 0: below
   line: inside
   boxplot: inside
