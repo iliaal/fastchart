@@ -89,6 +89,37 @@ int fastchart_linear_meter_render_to_target(fastchart_linear_meter_obj *self, fa
         return -1;
     }
 
+    const char *font = fastchart_resolve_font((fastchart_obj *)self, FC_FONT_LABEL);
+    double size = fastchart_resolve_font_size((fastchart_obj *)self, FC_FONT_LABEL, base_size);
+    char *min_buf = NULL, *max_buf = NULL, *val_buf = NULL;
+    if (font) {
+        const char *fmt = self->meter_value_format
+            ? ZSTR_VAL(self->meter_value_format) : "%.0f";
+        min_buf = fastchart_format_double_label(fmt, mn);
+        max_buf = fastchart_format_double_label(fmt, mx);
+        val_buf = fastchart_format_double_label(fmt, v);
+    }
+    /* Move the bar where its labels, placed further down, would run off
+     * the canvas or into the title. */
+    int title_bottom = fastchart_title_bottom(t, title_font, title_size, title_h);
+    if (font && !forced_plot) {
+        if (self->meter_orientation == FASTCHART_METER_HORIZONTAL) {
+            fastchart_fit_span(&bar_y0, &bar_y1,
+                title_bottom + 16 + (int)(size * 1.4),
+                H - 2 - (int)(size * 1.5) - (int)(size / 3.0), 12);
+        } else if (bar_y0 - (int)size >= title_bottom) {
+            /* Beside a title that runs into the bar, moving could make the
+             * value run into the title. */
+            int min_w = fastchart_text_width(t, font, size, min_buf);
+            int max_w = fastchart_text_width(t, font, size, max_buf);
+            int val_w = fastchart_text_width(t, font, size * 1.1, val_buf);
+            int lo = 2 + (min_w > max_w ? min_w : max_w) + 8;
+            int hi = W - 3 - val_w - 30;
+            int bar_w = bar_x1 - bar_x0;
+            fastchart_fit_span(&bar_x0, &bar_x1, lo, hi, bar_w);
+        }
+    }
+
     fastchart_target_rect(t, bar_x0, bar_y0,
                           bar_x1 - bar_x0 + 1, bar_y1 - bar_y0 + 1,
                           pal.grid, 1, 0);
@@ -151,15 +182,7 @@ int fastchart_linear_meter_render_to_target(fastchart_linear_meter_obj *self, fa
         fastchart_target_polygon(t, tri, 3, pal.text, 1, 0);
     }
 
-    const char *font = fastchart_resolve_font((fastchart_obj *)self, FC_FONT_LABEL);
-    double size = fastchart_resolve_font_size((fastchart_obj *)self, FC_FONT_LABEL, base_size);
     if (font) {
-        const char *fmt = self->meter_value_format
-            ? ZSTR_VAL(self->meter_value_format) : "%.0f";
-        char *min_buf = fastchart_format_double_label(fmt, mn);
-        char *max_buf = fastchart_format_double_label(fmt, mx);
-        char *val_buf = fastchart_format_double_label(fmt, v);
-
         if (self->meter_orientation == FASTCHART_METER_HORIZONTAL) {
             int label_y = bar_y1 + (int)(size * 1.5);
             fastchart_text_draw(t, font, size, pal.text,
@@ -170,7 +193,9 @@ int fastchart_linear_meter_render_to_target(fastchart_linear_meter_obj *self, fa
                                 max_buf, NULL, 0);
             int px = bar_x0 + (int)(frac * (bar_x1 - bar_x0));
             fastchart_text_draw(t, font, size * 1.1, pal.text,
-                                px, bar_y0 - 16, FASTCHART_ALIGN_CENTER,
+                                forced_plot ? px : fastchart_fit_center(t, font,
+                                    size * 1.1, val_buf, px, bar_y0 - 16, W, title_bottom),
+                                bar_y0 - 16, FASTCHART_ALIGN_CENTER,
                                 val_buf, NULL, 0);
         } else {
             int label_x = bar_x0 - 8;

@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `SankeyChart` moves its columns inward for node labels that were cut at the
+  left or right edge, unless a label would then run into another column or the
+  title. The plot keeps at least a quarter of the canvas width.
+- `ChordDiagram` draws a smaller circle, down to half its size, for node labels
+  that were cut at the left or right edge, unless labels would then overlap.
+- `BulletChart` with a title at 560 x 120 no longer cuts the target value at the
+  bottom edge. Wide values near the end of the bar stay inside the canvas where
+  the title leaves room.
+- `LinearMeter` no longer cuts wide or high labels where the bar can move to
+  make room. At 400 x 120 with a title, the value no longer overlaps the title.
+
 ### Performance
 
 - `renderSvg()` writes coordinate and glyph-path numbers and translucent color
