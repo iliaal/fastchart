@@ -97,6 +97,20 @@ foreach ([120, 640, 1200, 4096, 9999, 10000, 10001, 16384] as $w) {
     }
 }
 
+/* A small radar chart draws its outer grid ring past the canvas edge, so
+ * integer point lists carry negative coordinates. Each ring vertex is also
+ * a spoke end written by the separate decimal formatter. */
+$radar = (new FastChart\RadarChart(50, 50))->setSvgTextMode(FastChart\Chart::SVG_TEXT_NATIVE)
+    ->setSeries(range(1, 22))->renderSvg();
+preg_match_all('/<polygon points="([^"]*)" fill="none"/', $radar, $rings);
+$outer = $rings[1][3] ?? '';
+check($outer === '25,-11 36,-9 46,-4 55,3 61,13 64,24 64,34 61,45 55,55 46,62 36,67 25,69 '
+    . '14,67 4,62 -5,55 -11,45 -14,34 -14,24 -11,13 -5,3 4,-4 14,-9', "radar outer ring $outer");
+preg_match_all('/<line x1="25" y1="[^"]*" x2="([^"]*)" y2="([^"]*)"/', $radar, $spokes, PREG_SET_ORDER);
+$ends = [];
+foreach ($spokes as $s) $ends[] = $s[1] . ',' . $s[2];
+check(pointList($outer) === $ends, 'radar ring vs spokes');
+
 /* Translucent area fills write decimal color channels. */
 foreach ([0x000000, 0x00090A, 0x0963FF, 0x0A64FE, 0xFF0100, 0x7F8081, 0xFFFFFF] as $rgb) {
     $svg = (new FastChart\AreaChart(640, 320))->setSeries([['data' => [1, 3]], ['data' => [2, 5]]])
