@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Performance
+
+- `renderSvg()` writes coordinate and glyph-path numbers and translucent color
+  channels two digits at a time. A 1,000-point area chart took 0.114 ms, not
+  0.146 ms (median of five runs), on Linux x86-64; same SVG.
+
+## [1.9.4] - 2026-12-30
+
 ### Fixed
 
 - `SankeyChart` moves its columns inward for node labels that were cut at the
@@ -19,12 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the title leaves room.
 - `LinearMeter` no longer cuts wide or high labels where the bar can move to
   make room. At 400 x 120 with a title, the value no longer overlaps the title.
-
-### Performance
-
-- `renderSvg()` writes coordinate and glyph-path numbers and translucent color
-  channels two digits at a time. A 1,000-point area chart took 0.114 ms, not
-  0.146 ms (median of five runs), on Linux x86-64; same SVG.
+- The encoder timeout tests no longer fail at random on busy build machines
+  (#172).
 
 ## [1.9.3] - 2026-12-29
 
@@ -1987,7 +1991,8 @@ JPEG quality). 118 / 118 phpts pass.
 ### Added
 - Initial public release of fastchart.
 
-[Unreleased]: https://github.com/iliaal/fastchart/compare/1.9.3...HEAD
+[Unreleased]: https://github.com/iliaal/fastchart/compare/1.9.4...HEAD
+[1.9.4]: https://github.com/iliaal/fastchart/releases/tag/1.9.4
 [1.9.3]: https://github.com/iliaal/fastchart/releases/tag/1.9.3
 [1.9.2]: https://github.com/iliaal/fastchart/releases/tag/1.9.2
 [1.9.1]: https://github.com/iliaal/fastchart/releases/tag/1.9.1

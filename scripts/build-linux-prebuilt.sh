@@ -49,7 +49,9 @@ CURL_RETRY=(--retry 5 --retry-all-errors --retry-delay 10)
 # Disable every optional integration (zlib/bz2/png/brotli/harfbuzz) so the
 # static archive links only against libc. PIC is mandatory for the .a to
 # be linked into the .so.
-curl -fsSL "${CURL_RETRY[@]}" -o ft.tar.xz "https://download.savannah.gnu.org/releases/freetype/freetype-${FT_VERSION}.tar.xz"
+ft_tar="freetype-${FT_VERSION}.tar.xz"
+curl -fsSL "${CURL_RETRY[@]}" -o ft.tar.xz "https://downloads.sourceforge.net/project/freetype/freetype2/${FT_VERSION}/$ft_tar" ||
+	curl -fsSL "${CURL_RETRY[@]}" -o ft.tar.xz "https://download.savannah.gnu.org/releases/freetype/$ft_tar"
 echo "${FT_SHA256}  ft.tar.xz" | sha256sum -c -
 tar xf ft.tar.xz && cd "freetype-${FT_VERSION}"
 ./configure --prefix="$PREFIX" --enable-static --disable-shared \

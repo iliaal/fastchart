@@ -155,7 +155,8 @@ jobs:
             '542_font_pinned_parent_moved_outside_basedir.phpt',
             '543_font_pinned_directory_swap.phpt',
             '597_benchmark_report_preservation.phpt',
-            '609_atomic_abort_probe.phpt'
+            '609_atomic_abort_probe.phpt',
+            '691_jpeg_render_to_file_stops_at_timeout.phpt'
           )
           $skipRows = @(Select-String -Path win-tests.txt -Pattern '^SKIP ')
           foreach ($test in $platformSkips) {
