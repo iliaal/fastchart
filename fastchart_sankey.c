@@ -158,6 +158,86 @@ static int fastchart_sankey_ribbon_polygon(
     return n;
 }
 
+#define SANKEY_NODE_W    14
+#define SANKEY_LABEL_GAP 6
+
+/* Geometry of a node: its rectangle and where its label goes, to the left
+ * of the first column and to the right of the others. */
+static void fastchart_sankey_node_pos(const sankey_node_layout *n,
+    int plot_x0, double col_x_step, double size, fastchart_box *rect,
+    int *label_x, int *label_y)
+{
+    int nh = (int)n->height;
+    if (nh < 2) nh = 2;
+    rect->x0 = (int)(plot_x0 + col_x_step * n->layer);
+    rect->x1 = rect->x0 + SANKEY_NODE_W;
+    rect->y0 = (int)n->y0;
+    rect->y1 = rect->y0 + nh;
+    *label_x = n->layer == 0 ? rect->x0 - SANKEY_LABEL_GAP : rect->x1 + SANKEY_LABEL_GAP;
+    *label_y = rect->y0 + nh / 2 + (int)(size * 0.4);
+}
+
+/* Whether a label overlaps the node or the label of another, or a label or a
+ * node overlaps the title. */
+static bool fastchart_sankey_labels_overlap(const fastchart_sankey_obj *self,
+    fastchart_target_t *t, const sankey_node_layout *L, const char *font,
+    double size, int plot_x0, double col_x_step, const fastchart_box *title)
+{
+    fastchart_box *rects = safe_emalloc(self->node_count, 2 * sizeof(*rects), 0);
+    fastchart_box *labels = rects + self->node_count;
+    bool overlap = false;
+    for (int i = 0; i < self->node_count && !overlap; i++) {
+        const char *text = self->nodes[i].label;
+        int x, y;
+        fastchart_sankey_node_pos(&L[i], plot_x0, col_x_step, size, &rects[i], &x, &y);
+        labels[i] = fastchart_label_box(t, font, size, x, y, L[i].layer == 0,
+            fastchart_text_width(t, font, size, text), text);
+        overlap = fastchart_boxes_overlap(title, &labels[i])
+            || fastchart_boxes_overlap(title, &rects[i]);
+        for (int j = 0; j < i && !overlap; j++) {
+            overlap = fastchart_boxes_overlap(&labels[i], &labels[j])
+                || fastchart_boxes_overlap(&labels[i], &rects[j])
+                || fastchart_boxes_overlap(&rects[i], &labels[j]);
+        }
+    }
+    efree(rects);
+    return overlap;
+}
+
+/* Widen the side margins until the labels left of the first column and
+ * right of the others end inside the canvas. Leaves the plot alone when
+ * that would take it below a quarter of the canvas width, or leave a label
+ * on another column or on the title. */
+static void fastchart_sankey_fit_labels(const fastchart_sankey_obj *self,
+    fastchart_target_t *t, const sankey_node_layout *L, int n_layers,
+    const char *font, double size, int W, const fastchart_box *title,
+    int *plot_x0, int *plot_x1)
+{
+    int x0 = *plot_x0;
+    for (int i = 0; i < self->node_count; i++) {
+        if (L[i].layer != 0) continue;
+        int need = 2 + SANKEY_LABEL_GAP
+            + fastchart_text_width(t, font, size, self->nodes[i].label);
+        if (need > x0) x0 = need;
+    }
+
+    /* A column starts at x0 + (x1 - node width - x0) * layer / last layer. */
+    double right = *plot_x1;
+    for (int i = 0; i < self->node_count; i++) {
+        if (L[i].layer == 0) continue;
+        double start = W - 2 - SANKEY_LABEL_GAP - SANKEY_NODE_W
+            - fastchart_text_width(t, font, size, self->nodes[i].label);
+        double limit = x0 + (start - x0) * (n_layers - 1) / L[i].layer + SANKEY_NODE_W;
+        if (limit < right) right = limit;
+    }
+    int x1 = (int)right;
+    if ((x0 == *plot_x0 && x1 == *plot_x1) || right - x0 < W / 4) return;
+    double step = (double)(x1 - x0 - SANKEY_NODE_W) / (n_layers - 1);
+    if (fastchart_sankey_labels_overlap(self, t, L, font, size, x0, step, title)) return;
+    *plot_x0 = x0;
+    *plot_x1 = x1;
+}
+
 int fastchart_sankey_render_to_target(fastchart_sankey_obj *self, fastchart_target_t *t)
 {
     fastchart_palette pal;
@@ -246,8 +326,12 @@ int fastchart_sankey_render_to_target(fastchart_sankey_obj *self, fastchart_targ
      * plot region stays clear of label collisions with ribbons. */
     int plot_x0 = 140, plot_x1 = W - 140;
     int plot_y0 = top_pad + 12, plot_y1 = H - 16;
-    fastchart_apply_plot_rect((fastchart_obj *)self,
+    bool forced_plot = fastchart_apply_plot_rect((fastchart_obj *)self,
                               &plot_x0, &plot_y0, &plot_x1, &plot_y1);
+    int node_w = SANKEY_NODE_W;
+    const char *font = fastchart_resolve_font((fastchart_obj *)self, FC_FONT_LABEL);
+    double size = fastchart_resolve_font_size(
+        (fastchart_obj *)self, FC_FONT_LABEL, base_size);
     int avail_h = plot_y1 - plot_y0;
     int node_gap = 8;
     /* Reserve gap space for the most crowded column. */
@@ -275,16 +359,12 @@ int fastchart_sankey_render_to_target(fastchart_sankey_obj *self, fastchart_targ
     double px_per_unit = px_avail / col_max;
     bool ratio_scale = !isfinite(px_per_unit) || px_per_unit == 0.0;
 
-    /* Compute horizontal spacing for the node columns. */
-    int node_w = 14;
     if (plot_x1 - plot_x0 < node_w) {
         efree(L);
         efree(col_totals);
         efree(col_counts);
         return 0;
     }
-    double col_x_step = (double)(plot_x1 - plot_x0 - node_w)
-        / (n_layers > 1 ? n_layers - 1 : 1);
     /* Visit nodes in input order and track the next top in each column.
      * Retry only if a minimum-height node pushed a column out of bounds. */
     for (int pass = 0; pass < 2; pass++) {
@@ -320,6 +400,16 @@ int fastchart_sankey_render_to_target(fastchart_sankey_obj *self, fastchart_targ
             col_max, px_avail, avail_h, node_gap);
         ratio_scale = true;
     }
+
+    /* Horizontal spacing of the node columns. */
+    if (font && !forced_plot) {
+        fastchart_box title = fastchart_title_box(t, title_font, title_size,
+            title_h, W, title_h > 0 ? ZSTR_VAL(self->title) : NULL);
+        fastchart_sankey_fit_labels(self, t, L, n_layers, font, size, W, &title,
+                                    &plot_x0, &plot_x1);
+    }
+    double col_x_step = (double)(plot_x1 - plot_x0 - node_w)
+        / (n_layers > 1 ? n_layers - 1 : 1);
 
     /* Ribbons (drawn first, behind node rects). Color tinted from
      * source node's color or palette[from%N]. */
@@ -360,19 +450,17 @@ int fastchart_sankey_render_to_target(fastchart_sankey_obj *self, fastchart_targ
     }
 
     /* Node rects + labels. */
-    const char *font = fastchart_resolve_font((fastchart_obj *)self, FC_FONT_LABEL);
-    double size = fastchart_resolve_font_size(
-        (fastchart_obj *)self, FC_FONT_LABEL, base_size);
     for (int i = 0; i < self->node_count; i++) {
         int color = self->nodes[i].color_rgb >= 0
             ? fastchart_target_color_rgb(t, self->nodes[i].color_rgb)
             : pal.series[i % FASTCHART_PALETTE_SERIES_N];
-        int nx = (int)(plot_x0 + col_x_step * L[i].layer);
-        int ny = (int)L[i].y0;
-        int nh = (int)L[i].height;
-        if (nh < 2) nh = 2;
-        fastchart_target_rect(t, nx, ny, node_w, nh, color, 1, 0);
-        fastchart_target_rect(t, nx, ny, node_w, nh, pal.border, 0, 1);
+        fastchart_box rect;
+        int label_x, label_y;
+        fastchart_sankey_node_pos(&L[i], plot_x0, col_x_step, size,
+                                  &rect, &label_x, &label_y);
+        int nh = rect.y1 - rect.y0;
+        fastchart_target_rect(t, rect.x0, rect.y0, node_w, nh, color, 1, 0);
+        fastchart_target_rect(t, rect.x0, rect.y0, node_w, nh, pal.border, 0, 1);
         if (font && self->nodes[i].label) {
             /* Leftmost column (layer 0): label to the LEFT of the
              * node, right-aligned. All other columns including the
@@ -382,17 +470,8 @@ int fastchart_sankey_render_to_target(fastchart_sankey_obj *self, fastchart_targ
              * (left-to-right) and avoids label/ribbon collisions
              * since the OUTER side of leftmost / rightmost columns
              * has no ribbons. */
-            int label_x, align;
-            if (L[i].layer == 0) {
-                label_x = nx - 6;
-                align = FASTCHART_ALIGN_RIGHT;
-            } else {
-                label_x = nx + node_w + 6;
-                align = FASTCHART_ALIGN_LEFT;
-            }
-            int label_y = ny + nh / 2 + (int)(size * 0.4);
-            fastchart_text_draw(t, font, size, pal.text,
-                                label_x, label_y, align,
+            fastchart_text_draw(t, font, size, pal.text, label_x, label_y,
+                                L[i].layer == 0 ? FASTCHART_ALIGN_RIGHT : FASTCHART_ALIGN_LEFT,
                                 self->nodes[i].label, NULL, 0);
         }
     }

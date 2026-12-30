@@ -59,6 +59,11 @@ int fastchart_bullet_render_to_target(fastchart_bullet_obj *self, fastchart_targ
     if (mx <= mn) mx = mn + 1.0;
     if (v < mn) v = mn;
     if (v > mx) v = mx;
+    bool has_target = isfinite(tgt) && tgt >= mn && tgt <= mx;
+
+    const char *font = fastchart_resolve_font((fastchart_obj *)self, FC_FONT_LABEL);
+    double size = fastchart_resolve_font_size(
+        (fastchart_obj *)self, FC_FONT_LABEL, base_size);
 
     /* Plot rect: wide horizontal band centered vertically with room
      * for value labels above (target callout) and min/max labels below. */
@@ -80,17 +85,22 @@ int fastchart_bullet_render_to_target(fastchart_bullet_obj *self, fastchart_targ
     int bar_y_mid = top_pad + (H - top_pad) / 2;
     int band_y0 = bar_y_mid - band_h / 2;
     int band_y1 = band_y0 + band_h;
-    int perf_inset = band_h / 4;
-    int perf_y0 = band_y0 + perf_inset;
-    int perf_y1 = band_y1 - perf_inset;
+    int title_bottom = fastchart_title_bottom(t, title_font, title_size, title_h);
     if (forced_plot) {
         band_y0 = override_y0;
         band_y1 = override_y1;
-        band_h = band_y1 - band_y0;
-        perf_inset = band_h / 4;
-        perf_y0 = band_y0 + perf_inset;
-        perf_y1 = band_y1 - perf_inset;
+    } else if (font) {
+        /* Room for the value above, and for the min/max row and the
+         * target row below, which are placed further down. */
+        fastchart_fit_span(&band_y0, &band_y1,
+            title_bottom + 6 + (int)(size * 1.4),
+            H - 2 - (int)(size * (has_target ? 3.0 : 1.5)) - (int)(size / 3.0),
+            12);
     }
+    band_h = band_y1 - band_y0;
+    int perf_inset = band_h / 4;
+    int perf_y0 = band_y0 + perf_inset;
+    int perf_y1 = band_y1 - perf_inset;
 
     fastchart_target_rect(t, bar_x0, band_y0,
                           bar_x1 - bar_x0 + 1, band_h + 1,
@@ -134,16 +144,13 @@ int fastchart_bullet_render_to_target(fastchart_bullet_obj *self, fastchart_targ
                           vx - bar_x0 + 1, perf_y1 - perf_y0 + 1,
                           pal.border, 0, 1);
 
-    if (isfinite(tgt) && tgt >= mn && tgt <= mx) {
+    if (has_target) {
         double tfrac = (tgt - mn) / (mx - mn);
         int tx = bar_x0 + (int)(tfrac * (bar_x1 - bar_x0));
         fastchart_target_line(t, tx, band_y0 - 4, tx, band_y1 + 4,
                               pal.text, 3, FASTCHART_DASH_SOLID);
     }
 
-    const char *font = fastchart_resolve_font((fastchart_obj *)self, FC_FONT_LABEL);
-    double size = fastchart_resolve_font_size(
-        (fastchart_obj *)self, FC_FONT_LABEL, base_size);
     if (font) {
         const char *fmt = self->bullet_value_format
             ? ZSTR_VAL(self->bullet_value_format) : "%.0f";
@@ -159,14 +166,19 @@ int fastchart_bullet_render_to_target(fastchart_bullet_obj *self, fastchart_targ
                             bar_x1, label_y, FASTCHART_ALIGN_RIGHT,
                             max_buf, NULL, 0);
         fastchart_text_draw(t, font, size * 1.1, pal.text,
-                            vx, band_y0 - 6, FASTCHART_ALIGN_CENTER,
+                            forced_plot ? vx : fastchart_fit_center(t, font,
+                                size * 1.1, val_buf, vx, band_y0 - 6, W, title_bottom),
+                            band_y0 - 6, FASTCHART_ALIGN_CENTER,
                             val_buf, NULL, 0);
-        if (isfinite(tgt) && tgt >= mn && tgt <= mx) {
+        if (has_target) {
             char *tgt_buf = fastchart_format_double_label(fmt, tgt);
             double tfrac = (tgt - mn) / (mx - mn);
             int tx = bar_x0 + (int)(tfrac * (bar_x1 - bar_x0));
+            int tgt_y = band_y1 + (int)(size * 3.0);
             fastchart_text_draw(t, font, size, pal.text,
-                                tx, band_y1 + (int)(size * 3.0),
+                                forced_plot ? tx : fastchart_fit_center(t, font,
+                                    size, tgt_buf, tx, tgt_y, W, title_bottom),
+                                tgt_y,
                                 FASTCHART_ALIGN_CENTER, tgt_buf, NULL, 0);
             efree(tgt_buf);
         }
