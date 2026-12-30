@@ -6,8 +6,8 @@ fastchart
 <?php
 require_once __DIR__ . '/_codecs.inc';
 fc_require_codecs('Png');
-if (!function_exists('exec') || getenv('TEST_PHP_ARGS') === false) {
-    echo 'skip needs exec() and run-tests TEST_PHP_ARGS';
+if (!function_exists('proc_open') || getenv('TEST_PHP_ARGS') === false) {
+    echo 'skip needs proc_open() and run-tests TEST_PHP_ARGS';
 }
 ?>
 --FILE--
