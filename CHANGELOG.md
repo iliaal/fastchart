@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.9.4] - 2026-12-30
+
 ### Fixed
 
 - `SankeyChart` moves its columns inward for node labels that were cut at the
@@ -19,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the title leaves room.
 - `LinearMeter` no longer cuts wide or high labels where the bar can move to
   make room. At 400 x 120 with a title, the value no longer overlaps the title.
+- The encoder timeout tests no longer fail at random on busy build machines
+  (#172).
 
 ## [1.9.3] - 2026-12-29
 
@@ -1981,7 +1985,8 @@ JPEG quality). 118 / 118 phpts pass.
 ### Added
 - Initial public release of fastchart.
 
-[Unreleased]: https://github.com/iliaal/fastchart/compare/1.9.3...HEAD
+[Unreleased]: https://github.com/iliaal/fastchart/compare/1.9.4...HEAD
+[1.9.4]: https://github.com/iliaal/fastchart/releases/tag/1.9.4
 [1.9.3]: https://github.com/iliaal/fastchart/releases/tag/1.9.3
 [1.9.2]: https://github.com/iliaal/fastchart/releases/tag/1.9.2
 [1.9.1]: https://github.com/iliaal/fastchart/releases/tag/1.9.1
