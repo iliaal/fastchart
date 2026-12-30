@@ -67,6 +67,11 @@ static inline int fastchart_text_width(fastchart_target_t *t,
     return w;
 }
 
+/* How far the ink of `text`, drawn at (x, y), reaches past its width on each
+ * side, in whole pixels: 0 for most upright fonts, more for a slanted one. */
+void fastchart_text_overhang(const char *font_path, double font_size,
+                             const char *text, int *out_left, int *out_right);
+
 /* Height of one line of text in pixels, from ascender to descender. */
 static inline int fastchart_text_line_height(fastchart_target_t *t,
     const char *font_path, double font_size)
@@ -74,6 +79,17 @@ static inline int fastchart_text_line_height(fastchart_target_t *t,
     int h = 0;
     fastchart_text_measure(t, font_path, font_size, "M", NULL, &h, NULL, 0);
     return h;
+}
+
+/* How far the last line's baseline is below the first one: 0 for one line. */
+static inline int fastchart_text_later_lines(fastchart_target_t *t,
+    const char *font_path, double font_size, const char *text)
+{
+    int h = 0;
+    if (!text || !strchr(text, '\n')) return 0;
+    fastchart_text_measure(t, font_path, font_size, text, NULL, &h, NULL, 0);
+    h -= fastchart_text_line_height(t, font_path, font_size);
+    return h > 0 ? h : 0;
 }
 
 typedef struct {

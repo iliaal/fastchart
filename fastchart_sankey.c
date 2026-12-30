@@ -192,6 +192,9 @@ static bool fastchart_sankey_labels_overlap(const fastchart_sankey_obj *self,
         fastchart_sankey_node_pos(&L[i], plot_x0, col_x_step, size, &rects[i], &x, &y);
         labels[i] = fastchart_label_box(t, font, size, x, y, L[i].layer == 0,
             fastchart_text_width(t, font, size, text), text);
+        int left, right;
+        fastchart_text_overhang(font, size, text, &left, &right);
+        labels[i].x1 += right;
         overlap = fastchart_boxes_overlap(title, &labels[i])
             || fastchart_boxes_overlap(title, &rects[i]);
         for (int j = 0; j < i && !overlap; j++) {
@@ -214,9 +217,13 @@ static void fastchart_sankey_fit_labels(const fastchart_sankey_obj *self,
     int *plot_x0, int *plot_x1)
 {
     int x0 = *plot_x0;
+    int slant = 0;    /* the widest part of a label past its width */
     for (int i = 0; i < self->node_count; i++) {
         if (L[i].layer != 0) continue;
-        int need = 2 + SANKEY_LABEL_GAP
+        int left, right;
+        fastchart_text_overhang(font, size, self->nodes[i].label, &left, &right);
+        if (left > slant) slant = left;
+        int need = (left > 1 ? left + 1 : 2) + SANKEY_LABEL_GAP
             + fastchart_text_width(t, font, size, self->nodes[i].label);
         if (need > x0) x0 = need;
     }
@@ -225,13 +232,17 @@ static void fastchart_sankey_fit_labels(const fastchart_sankey_obj *self,
     double right = *plot_x1;
     for (int i = 0; i < self->node_count; i++) {
         if (L[i].layer == 0) continue;
-        double start = W - 2 - SANKEY_LABEL_GAP - SANKEY_NODE_W
+        int over_left, over_right;
+        fastchart_text_overhang(font, size, self->nodes[i].label, &over_left, &over_right);
+        if (over_right > slant) slant = over_right;
+        double start = W - (over_right > 1 ? over_right + 1 : 2)
+            - SANKEY_LABEL_GAP - SANKEY_NODE_W
             - fastchart_text_width(t, font, size, self->nodes[i].label);
         double limit = x0 + (start - x0) * (n_layers - 1) / L[i].layer + SANKEY_NODE_W;
         if (limit < right) right = limit;
     }
     int x1 = (int)right;
-    if ((x0 == *plot_x0 && x1 == *plot_x1) || right - x0 < W / 4) return;
+    if ((x0 == *plot_x0 && x1 == *plot_x1) || right - x0 < W / 4 - 2 * slant) return;
     double step = (double)(x1 - x0 - SANKEY_NODE_W) / (n_layers - 1);
     if (fastchart_sankey_labels_overlap(self, t, L, font, size, x0, step, title)) return;
     *plot_x0 = x0;

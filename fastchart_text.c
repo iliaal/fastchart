@@ -134,6 +134,43 @@ static int align_to_target(fastchart_align a)
     }
 }
 
+void fastchart_text_overhang(const char *font_path, double font_size,
+                             const char *text, int *out_left, int *out_right)
+{
+    *out_left = *out_right = 0;
+    if (!font_path || !text
+        || fc_flatten_usable(font_path, font_size * (4.0 / 3.0), NULL, 0) != 0) {
+        return;
+    }
+    FT_Face face = fastchart_ft_face(font_path);
+    FT_Pos left = 0, right = 0;
+    /* Only the ends of a line can reach past its advance width. */
+    for (const char *line = text; ; ) {
+        const char *nl = strchr(line, '\n');
+        const unsigned char *p = (const unsigned char *)line;
+        const unsigned char *end = p + (nl ? (size_t)(nl - line) : strlen(line));
+        uint32_t cp, first = 0, last = 0;
+        while ((p = fc_utf8_next_cp(p, end, &cp)) != NULL) {
+            if (!first) first = cp;
+            last = cp;
+        }
+        for (int i = 0; first && i < 2; i++) {
+            if (FT_Load_Glyph(face, FT_Get_Char_Index(face, i ? last : first),
+                              FT_LOAD_NO_BITMAP | FT_LOAD_NO_HINTING)) {
+                continue;
+            }
+            const FT_Glyph_Metrics *m = &face->glyph->metrics;
+            FT_Pos past = i ? m->horiBearingX + m->width - m->horiAdvance
+                            : -m->horiBearingX;
+            if (i ? past > right : past > left) *(i ? &right : &left) = past;
+        }
+        if (!nl) break;
+        line = nl + 1;
+    }
+    *out_left = (int)(left / 64);
+    *out_right = (int)(right / 64);
+}
+
 int fastchart_text_draw(fastchart_target_t *t,
                         const char *font_path, double font_size,
                         int color, int x, int y,

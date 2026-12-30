@@ -13,6 +13,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   channels two digits at a time. A 1,000-point area chart took 0.114 ms, not
   0.146 ms (median of five runs), on Linux x86-64; same SVG.
 
+### Fixed
+
+- `BulletChart` and horizontal `LinearMeter` make room for a value format with
+  line breaks. 1.9.4 cut such labels, and the value's later lines were drawn on
+  the bar. A canvas too short for all rows can still overlap or cut them.
+- `SankeyChart` counts the slant of an italic label font, so 1.9.4's column move
+  no longer puts a label on the next node, or leaves it cut at an edge.
+
 ## [1.9.4] - 2026-12-30
 
 ### Fixed
