@@ -9994,6 +9994,11 @@ static void stock_scaled_rolling_close_stats(
 	efree(incoming);
 }
 
+/* A rolling sum of squares that has fallen this far below its peak since the
+ * last full pass has lost the small terms to rounding, down to zero after a
+ * large outlier leaves the window: sum the window again. */
+#define STOCK_SUM_SQ_DROP (1.0 / 1024.0)
+
 static void stock_mixed_rolling_close_stats(
 		const fastchart_candle *candles, int n, int period,
 		double *means, double *stddevs)
@@ -10006,6 +10011,7 @@ static void stock_mixed_rolling_close_stats(
 	double center = 0.0;
 	double sum = 0.0;
 	double sum_sq = 0.0;
+	double peak_sq = 0.0;
 	double inv_period = 1.0 / (double)period;
 	int i = period - 1;
 	while (i < n) {
@@ -10030,6 +10036,7 @@ static void stock_mixed_rolling_close_stats(
 				sum += delta;
 				sum_sq += delta * delta;
 			}
+			peak_sq = sum_sq;
 		} else if (running) {
 			double removed = candles[i - period].close - center;
 			double added = candles[i].close - center;
@@ -10044,9 +10051,10 @@ static void stock_mixed_rolling_close_stats(
 				double second_moment = sum_sq * inv_period;
 				double variance = second_moment
 					- mean_delta * mean_delta;
-				if (sum_sq > 0.0
+				if ((sum_sq > 0.0
 						&& variance <= 64.0 * DBL_EPSILON
-							* second_moment) {
+							* second_moment)
+						|| sum_sq < peak_sq * STOCK_SUM_SQ_DROP) {
 					center = candles[i - period + 1].close;
 					sum = 0.0;
 					sum_sq = 0.0;
@@ -10058,6 +10066,9 @@ static void stock_mixed_rolling_close_stats(
 					mean_delta = sum * inv_period;
 					variance = sum_sq * inv_period
 						- mean_delta * mean_delta;
+					peak_sq = sum_sq;
+				} else if (sum_sq > peak_sq) {
+					peak_sq = sum_sq;
 				}
 				if (isfinite(variance)) {
 					if (means) means[i] = center + mean_delta;
@@ -10142,6 +10153,7 @@ static void stock_mixed_rolling_close_stats(
 			sum = (double)period * mean_delta;
 			sum_sq = (double)period
 				* (variance + mean_delta * mean_delta);
+			peak_sq = sum_sq;
 			running = isfinite(sum) && isfinite(sum_sq);
 		}
 		efree(segment_means);
@@ -10178,6 +10190,7 @@ static void stock_rolling_close_stats(const fastchart_stock_obj *self,
 		sum += delta;
 		sum_sq += delta * delta;
 	}
+	double peak_sq = sum_sq;
 	for (int i = period - 1; i < n; i++) {
 		if (i >= period) {
 			double removed = candles[i - period].close - local_center;
@@ -10188,8 +10201,9 @@ static void stock_rolling_close_stats(const fastchart_stock_obj *self,
 		double mean_delta = sum * inv_period;
 		double second_moment = sum_sq * inv_period;
 		double variance = second_moment - mean_delta * mean_delta;
-		if (UNEXPECTED(sum_sq > 0.0
-				&& variance <= 64.0 * DBL_EPSILON * second_moment)) {
+		if (UNEXPECTED((sum_sq > 0.0
+				&& variance <= 64.0 * DBL_EPSILON * second_moment)
+				|| sum_sq < peak_sq * STOCK_SUM_SQ_DROP)) {
 			local_center = candles[i - period + 1].close;
 			sum = 0.0;
 			sum_sq = 0.0;
@@ -10201,6 +10215,9 @@ static void stock_rolling_close_stats(const fastchart_stock_obj *self,
 			mean_delta = sum * inv_period;
 			variance = sum_sq * inv_period
 				- mean_delta * mean_delta;
+			peak_sq = sum_sq;
+		} else if (sum_sq > peak_sq) {
+			peak_sq = sum_sq;
 		}
 		if (means) {
 			means[i] = local_center + mean_delta;

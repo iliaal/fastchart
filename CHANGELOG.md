@@ -26,6 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the later series.
 - `StockChart::addCCI()` draws 0 for a flat window whose price has no exact
   binary form, such as 0.1, instead of about -66.7.
+- `StockChart::addStdDev()` and `addBollingerBands()` no longer report 0 or a
+  wrong deviation for windows that follow a very large close which has left the
+  window.
 
 ## [1.9.4] - 2026-12-30
 

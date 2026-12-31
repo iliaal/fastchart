@@ -134,6 +134,40 @@ echo 'post_outlier_window_preserved: ',
 		=== [$controlMiddle[1], $controlMiddle[3], $controlMiddle[5]]
 		? "yes\n" : "NO\n";
 
+/* A large outlier leaving the window must not take the other terms with it:
+ * the later windows match a series that never had it. The huge leading
+ * closes send the second case through the scaled-window path. */
+function spike_bands(float $spike, int $lead): array {
+	$rows = [];
+	for ($i = 0; $i < $lead + 30; $i++) {
+		$close = $i < $lead ? 1.0e308 : 100 + ($i - $lead) % 2;
+		if ($i === $lead + 8) {
+			$close = $spike;
+		}
+		$rows[] = [1700003000 + $i, $close, $close, $close, $close, 1000];
+	}
+	$svg = (new FastChart\StockChart(600, 400))
+		->setSeriesColors([0x111111, 0x123456, 0x222222])
+		->setYAxisRange(95.0, 105.0)
+		->setOhlcv($rows)
+		->setPlotRect(100, 20, 580, 360)
+		->addBollingerBands(5, 2.0)
+		->renderSvg();
+	/* Three bands, one after another; keep the segments whose windows
+	 * start past the spike. */
+	$clean = [];
+	foreach (array_chunk(bollinger_lines($svg), $lead + 25) as $band) {
+		$clean[] = array_slice($band, $lead + 9);
+	}
+	return $clean;
+}
+foreach (['plain' => 0, 'mixed' => 2] as $name => $lead) {
+	$after = spike_bands(1.0e9, $lead);
+	echo "after_spike_$name: ",
+		count($after) === 3 && count($after[0]) === 16
+		&& $after === spike_bands(100.0, $lead) ? "yes\n" : "NO\n";
+}
+
 $cached = (new FastChart\StockChart(600, 400))
 	->setOhlcv(rows(1.0e12))
 	->addBollingerBands(5, 2.0);
@@ -173,6 +207,8 @@ constant_period_2: yes
 constant_period_29: yes
 opposite_extremes_nonflat: yes
 post_outlier_window_preserved: yes
+after_spike_plain: yes
+after_spike_mixed: yes
 cached_matches_uncached: yes
 cached_clone_independent: yes
 cache_invalidated_on_data_change: yes
