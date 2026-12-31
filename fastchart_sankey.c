@@ -218,60 +218,95 @@ static int fastchart_sankey_slant_overlap(const fastchart_sankey_obj *self,
     return worst;
 }
 
+/* The side margins that hold the labels left of the first column and right of
+ * the others, with the slant of their font or without. Returns false when that
+ * is what they are now, or takes the plot below a quarter of the canvas. */
+static bool fastchart_sankey_margins(const fastchart_sankey_obj *self,
+    fastchart_target_t *t, const sankey_node_layout *L, int n_layers,
+    const char *font, double size, int W, bool slanted, int *plot_x0, int *plot_x1)
+{
+    int x0 = *plot_x0;
+    int slant = 0;    /* the widest part of a label past its width */
+    for (int i = 0; i < self->node_count; i++) {
+        if (L[i].layer != 0) continue;
+        int left = 0, right;
+        if (slanted) fastchart_text_overhang(font, size, self->nodes[i].label, &left, &right);
+        if (left > slant) slant = left;
+        int need = (left > 1 ? left + 1 : 2) + SANKEY_LABEL_GAP
+            + fastchart_text_width(t, font, size, self->nodes[i].label);
+        if (need > x0) x0 = need;
+    }
+
+    /* A column starts at x0 + (x1 - node width - x0) * layer / last layer. */
+    double right = *plot_x1;
+    for (int i = 0; i < self->node_count; i++) {
+        if (L[i].layer == 0) continue;
+        int over_left, over_right = 0;
+        if (slanted) fastchart_text_overhang(font, size, self->nodes[i].label, &over_left, &over_right);
+        if (over_right > slant) slant = over_right;
+        double start = W - (over_right > 1 ? over_right + 1 : 2)
+            - SANKEY_LABEL_GAP - SANKEY_NODE_W
+            - fastchart_text_width(t, font, size, self->nodes[i].label);
+        double limit = x0 + (start - x0) * (n_layers - 1) / L[i].layer + SANKEY_NODE_W;
+        if (limit < right) right = limit;
+    }
+    int x1 = (int)right;
+    if ((x0 == *plot_x0 && x1 == *plot_x1) || right - x0 < W / 4 - 2 * slant) return false;
+    *plot_x0 = x0;
+    *plot_x1 = x1;
+    return true;
+}
+
+/* How far labels reach over what they shouldn't with the columns between
+ * plot_x0 and plot_x1: a canvas edge in *cut, the title or the node or label
+ * of another in *over. INT_MAX is more than a slant. */
+static void fastchart_sankey_check_labels(const fastchart_sankey_obj *self,
+    fastchart_target_t *t, const sankey_node_layout *L, int n_layers,
+    const char *font, double size, int W, const fastchart_box *title,
+    int plot_x0, int plot_x1, int *cut, int *over)
+{
+    double step = (double)(plot_x1 - plot_x0 - SANKEY_NODE_W) / (n_layers > 1 ? n_layers - 1 : 1);
+    fastchart_box *boxes = fastchart_sankey_boxes(self, t, L, font, size, plot_x0, step);
+    *cut = *over = 0;
+    for (int i = 0; i < self->node_count; i++) {
+        const fastchart_box *label = &boxes[self->node_count + i];
+        int left, right;
+        fastchart_text_overhang(font, size, self->nodes[i].label, &left, &right);
+        if (left - label->x0 > *cut) *cut = left - label->x0;
+        if (label->x1 + right - W > *cut) *cut = label->x1 + right - W;
+        int reach = fastchart_boxes_overlap(title, &boxes[i]) ? INT_MAX
+            : fastchart_sankey_slant_overlap(self, font, size, boxes, i, title);
+        if (reach > *over) *over = reach;
+    }
+    efree(boxes);
+}
+
 /* Widen the side margins until the labels left of the first column and
  * right of the others end inside the canvas. Leaves the plot alone when
  * that would take it below a quarter of the canvas width, or leave a label
  * on another column or on the title. The slant of a label may still reach over
- * one of these by fewer pixels than a label is cut now. */
+ * one of these by fewer pixels than a label is cut now. Where it would reach
+ * further, the margins only hold the labels without their slant. */
 static void fastchart_sankey_fit_labels(const fastchart_sankey_obj *self,
     fastchart_target_t *t, const sankey_node_layout *L, int n_layers,
     const char *font, double size, int W, const fastchart_box *title,
     int *plot_x0, int *plot_x1)
 {
-    int x0 = *plot_x0;
-    int slant = 0;    /* the widest part of a label past its width */
-    double cut = 0;   /* the most that a label is cut now */
-    for (int i = 0; i < self->node_count; i++) {
-        if (L[i].layer != 0) continue;
-        int left, right;
-        fastchart_text_overhang(font, size, self->nodes[i].label, &left, &right);
-        if (left > slant) slant = left;
-        int width = SANKEY_LABEL_GAP + fastchart_text_width(t, font, size, self->nodes[i].label);
-        int need = (left > 1 ? left + 1 : 2) + width;
-        if (need > x0) x0 = need;
-        if (left + width - *plot_x0 > cut) cut = left + width - *plot_x0;
+    int cut_now, over_now;
+    fastchart_sankey_check_labels(self, t, L, n_layers, font, size, W, title,
+                                  *plot_x0, *plot_x1, &cut_now, &over_now);
+    for (int slanted = 1; slanted >= 0; slanted--) {
+        int x0 = *plot_x0, x1 = *plot_x1, cut, over;
+        if (!fastchart_sankey_margins(self, t, L, n_layers, font, size, W,
+                                      slanted, &x0, &x1)) continue;
+        fastchart_sankey_check_labels(self, t, L, n_layers, font, size, W, title,
+                                      x0, x1, &cut, &over);
+        if (slanted ? over > SANKEY_SLANT_SHIFT && over - SANKEY_SLANT_SHIFT >= cut_now
+                    : over == INT_MAX) continue;
+        *plot_x0 = x0;
+        *plot_x1 = x1;
+        return;
     }
-
-    /* A column starts at x0 + (x1 - node width - x0) * layer / last layer. */
-    double right = *plot_x1;
-    double old_step = (double)(*plot_x1 - *plot_x0 - SANKEY_NODE_W) / (n_layers > 1 ? n_layers - 1 : 1);
-    for (int i = 0; i < self->node_count; i++) {
-        if (L[i].layer == 0) continue;
-        int over_left, over_right;
-        fastchart_text_overhang(font, size, self->nodes[i].label, &over_left, &over_right);
-        if (over_right > slant) slant = over_right;
-        double width = SANKEY_LABEL_GAP + SANKEY_NODE_W
-            + fastchart_text_width(t, font, size, self->nodes[i].label);
-        double start = W - (over_right > 1 ? over_right + 1 : 2) - width;
-        double limit = x0 + (start - x0) * (n_layers - 1) / L[i].layer + SANKEY_NODE_W;
-        if (limit < right) right = limit;
-        double over = *plot_x0 + old_step * L[i].layer + width + over_right - W;
-        if (over > cut) cut = over;
-    }
-    int x1 = (int)right;
-    if ((x0 == *plot_x0 && x1 == *plot_x1) || right - x0 < W / 4 - 2 * slant) return;
-    double step = (double)(x1 - x0 - SANKEY_NODE_W) / (n_layers - 1);
-    fastchart_box *boxes = fastchart_sankey_boxes(self, t, L, font, size, x0, step);
-    bool worse = false;
-    for (int i = 0; i < self->node_count && !worse; i++) {
-        int over = fastchart_sankey_slant_overlap(self, font, size, boxes, i, title);
-        worse = fastchart_boxes_overlap(title, &boxes[i])
-            || (over > SANKEY_SLANT_SHIFT && over - SANKEY_SLANT_SHIFT >= cut);
-    }
-    efree(boxes);
-    if (worse) return;
-    *plot_x0 = x0;
-    *plot_x1 = x1;
 }
 
 int fastchart_sankey_render_to_target(fastchart_sankey_obj *self, fastchart_target_t *t)

@@ -183,10 +183,33 @@ foreach ([
 ] as [$width, $size, $labels]) {
     echo "$width wide: ", wrong(sankey($width, $font, $size, $labels), 1.5), "\n";
 }
+/* Without the slant, margins fit these labels. With it, the middle one would reach the last node. */
+$serif = '/usr/share/fonts/truetype/dejavu/DejaVuSerif-Italic.ttf';
+$labels = ['Source', 'Output', 'Customer tariff'];
+echo '520 wide: ', wrong(sankey(520, is_file($serif) ? $serif : $font, 16, $labels)), "\n";
+$ks = font(__DIR__ . '/698_slanted_ks.ttf', 0, 800, 'ks');
+echo '498 wide: ', wrong(sankey(498, $ks, 16, ['Output', 'Source', 'Gas network']), 1.5), "\n";
+/* The slant is cut by less than a pixel with them. */
+$ks = font(__DIR__ . '/698_slanted_ks.ttf', 0, 750, 'ks');
+echo '1220 wide: ', wrong(sankey(1220, $ks, 14, ['Source', 'Gas', 'Residential customers']), 1.5), "\n";
+$cut = $moved = 0;
+foreach ([650, 700, 750, 800] as $lean) {
+    $font = font(__DIR__ . "/698_slanted_$lean.ttf", 0, $lean, 'ft');
+    foreach ([10, 13, 16] as $size) {
+        for ($w = 24 * $size; $w <= 900; $w += 2) {
+            if (wrong(sankey($w, $upright, $size, $labels), 1.5) !== 'fine') continue;
+            $wrong = wrong(sankey($w, $font, $size, $labels), 1.5);
+            $cut += $wrong === 'cut';
+            $moved += $wrong === 'on a box';
+        }
+    }
+}
+echo "other widths: $cut, $moved\n";
 /* A long slant may reach over the next node by less than a label would be cut, but not by more. */
 foreach ([
     [522, 10, 1100, ['Natural gas imports', 'Gas network', 'Industry']],
     [542, 10, 1100, ['Gas', 'Gas network', 'Residential customers']],
+    [410, 10, 1300, ['Residential customers', 'Gas', 'Imports']],
     [616, 18, 1500, ['Gas', 'Gas network', 'Industry']],
 ] as [$width, $size, $lean, $labels]) {
     $font = font(__DIR__ . "/698_slanted_$lean.ttf", 0, $lean, $all);
@@ -260,6 +283,11 @@ last line: 0, 0
 600 wide: fine
 546 wide: fine
 548 wide: fine
+520 wide: fine
+498 wide: fine
+1220 wide: fine
+other widths: 0, 2
 522 wide: not cut
 542 wide: not cut
+410 wide: not cut
 616 wide: cut
