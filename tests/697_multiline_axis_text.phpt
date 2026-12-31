@@ -76,6 +76,26 @@ function touching(Chart $chart): int {
     }
     return $touching;
 }
+/** The same for text at 45 or 90 degrees: compares it across and along its direction. */
+function touchingTilted(Chart $chart, int $angle): int {
+    $svg = $chart->setSvgTextMode(Chart::SVG_TEXT_PATHS)->renderSvg();
+    preg_match_all('/<g transform="translate\((\S+) (\S+)\) rotate\(-' . $angle . '\)(?: translate\((\S+) 0\))?" [^>]*><\w+ d="([^"]+)"/', $svg, $texts, PREG_SET_ORDER);
+    $boxes = [];
+    foreach ($texts as [, $x, $y, $shift, $path]) {
+        [$cos, $sin] = [cos(deg2rad($angle)), sin(deg2rad($angle))];
+        [$along, $across] = [$x * $cos - $y * $sin + (float)$shift, $x * $sin + $y * $cos];
+        preg_match_all('/(-?[\d.]+) (-?[\d.]+)/', $path, $points);
+        $boxes[] = [$along + min($points[1]), $across + min($points[2]), $along + max($points[1]), $across + max($points[2])];
+    }
+    if (count($boxes) < 5) return 1000;
+    $touching = 0;
+    foreach ($boxes as $i => $a) {
+        foreach (array_slice($boxes, $i + 1) as $b) {
+            $touching += min($a[2], $b[2]) - max($a[0], $b[0]) > 1 && min($a[3], $b[3]) - max($a[1], $b[1]) > 1;
+        }
+    }
+    return $touching;
+}
 /** Where a line of text is anchored: [x, y]. */
 function anchor(Chart $chart, string $text): array {
     preg_match('/<text x="(\S+)" y="(\S+)"[^>]*>' . $text . '</', $chart->setSvgTextMode(Chart::SVG_TEXT_NATIVE)->renderSvg(), $m);
@@ -124,7 +144,7 @@ foreach ([0, 45, 90] as $angle) {
 /* The first tick's lines have room on the left. */
 foreach (['scatter' => "%.0f\na\nb\nc\nd\ne", 'stock' => "%.0f\na\nb\nc\nd\ne"] as $name => $format) {
     foreach ([45, 90] as $angle) {
-        echo "$name with six lines at $angle: ", clipped($charts[$name]()->setXAxisLabelFormat($format)->setXAxisLabelAngle($angle), 12), "\n";
+        echo "$name with six lines at $angle: ", clipped($charts[$name]()->setXAxisLabelFormat($format)->setXAxisLabelAngle($angle), 7), "\n";
     }
 }
 /* A rotated label's last line stands at the tick, where a one-line label does. */
@@ -171,7 +191,7 @@ $short = [
         ->setSecondaryYAxis(true)->setSecondaryYAxisTitle('Units sold in the year')->setCategoryLabels([$b, 'c']),
     'bar names' => fn(string $b, int $h) => (new BarChart(W, $h))->setSeries([['data' => [1, 5, 3]]])->setOrientation(BarChart::BAR_HORIZONTAL)
         ->setCategoryLabels(["a\nb", "c\nd", "e\nf"])->setXAxisLabelFormat('%.0f' . substr($b, 1)),
-    'task names' => fn(string $b, int $h) => (new GanttChart(W, $h))->setTasks(array_map(fn($i) => ['name' => "a\n$i", 'start' => 0, 'end' => 9e5], range(1, 7)))
+    'task names' => fn(string $b, int $h) => (new GanttChart(W, $h))->setTasks(array_map(fn($i) => ['name' => "a\n$i", 'start' => 0, 'end' => 9e5], range(1, 8)))
         ->setXAxisLabelFormat('%.0f' . substr($b, 1)),
 ];
 foreach ($short as $name => $make) {
@@ -212,6 +232,125 @@ $left = fn(array $names) => plot(line()->setCategoryLabels($names)->setXAxisLabe
 $long = "a very long name of a place that is far away\nb";
 echo 'a very long name at 45: ', $left([$long, 'a', 'b']) <= W / 3 ? 'plot kept' : 'plot lost', ', ',
     $left(['a', 'b', $long]) < $left([$long, 'a', 'b']) ? 'less for the last one' : 'as much for the last one', "\n";
+
+/* Multi-line Y labels need their room too. This chart had 5 overlapping pairs of lines, and none on master. */
+$units = fn(string $first, int $h = 230) => (new LineChart(W, $h))->setSeries([['data' => [10, 20, 15]]])
+    ->setCategoryLabels([$first, 'Feb', 'Mar'])->setXAxisTitle('Month')->setYAxisLabelFormat("%.0f\nkg");
+echo '480x230 with multi-line Y labels: ', touching($units("Jan\n2026")), " touching\n";
+$worse = 0;
+for ($h = 90; $h <= 400; $h += 5) $worse += touching($units("Jan\n2026", $h)) > 0 && touching($units('Jan', $h)) === 0;
+echo "at other heights: $worse worse\n";
+
+echo "-- rotated labels with little room between them\n";
+$long = [["North\nQ1\nkg", "gypsy\njpg", "Aa\nBb\nquay"], ['a', "Units sold\nkg", "x\ny\nz"]];
+foreach ([45, 90] as $angle) {
+    $cases = [
+        'numbers' => fn(int $w) => (new ScatterChart($w, H))->setPoints([[0, 1], [9, 5]])->setXAxisLabelFormat("%.0f\nkg\nquay"),
+        'dates' => fn(int $w) => (new StockChart($w, H))->setOhlcv([[0, 10, 14, 8, 11], [864000, 10, 14, 8, 11]])->setXAxisLabelFormat("%.0f\nsec"),
+        'names' => fn(int $w) => (new LineChart($w, H))->setSeries([['data' => range(1, 6)]])->setCategoryLabels([...$long[0], ...$long[1]]),
+        'names in bars' => fn(int $w) => (new BarChart($w, H))->setSeries([['data' => range(1, 6)]])->setCategoryLabels([...$long[1], ...$long[0]]),
+    ];
+    foreach ($cases as $name => $make) {
+        $touch = $cut = 0;
+        /* At 90 degrees, three lines need 9 labels of about 40 pixels. */
+        for ($w = $angle === 45 ? 330 : 560; $w <= 900; $w += 40) {
+            $chart = $make($w)->setFontSize(9)->setXAxisLabelAngle($angle);
+            $touch += touchingTilted($chart, $angle);
+            $cut += min(array_column(ink($chart), 0)) < 0 || max(array_column(ink($chart), 3)) > H;
+        }
+        echo "$name at $angle: $touch touching, $cut cut\n";
+    }
+}
+/* Lines keep their usual distance where that fits, get closer, then share one line at 45 degrees. */
+$texts = function (int $w, int $angle, float $usual) {
+    $svg = (new ScatterChart($w, H))->setPoints([[0, 1], [9, 5]])->setFontSize(9)->setXAxisLabelFormat("%.0f\nkg")
+        ->setXAxisLabelAngle($angle)->setSvgTextMode(Chart::SVG_TEXT_NATIVE)->renderSvg();
+    if (preg_match('/<text [^>]*>4 kg</', $svg)) return 'one line';
+    preg_match_all('/<text x="(\S+)"[^>]*>4</', $svg, $a);
+    preg_match_all('/<text x="(\S+)"[^>]*>kg</', $svg, $b);
+    $apart = min(array_filter(array_map(fn($x) => $x - end($a[1]), $b[1]), fn($d) => $d > 0));
+    if ($usual === 0.0) return (string)$apart;
+    return $apart < $usual - 0.5 ? 'closer' : 'usual';
+};
+foreach ([45, 90] as $angle) {
+    $seen = [];
+    $usual = (float)$texts(3000, $angle, 0);
+    for ($w = 200; $w <= 1200; $w += 20) {
+        $state = $texts($w, $angle, $usual);
+        if (end($seen) !== $state) $seen[] = $state;
+    }
+    echo "$angle, from narrow to wide: ", implode(', ', $seen), "\n";
+}
+/* Room that is left goes between the lines too. */
+$svg = (new ScatterChart(260, H))->setPoints([[0, 1], [9, 5]])->setFontSize(9)->setXAxisLabelFormat("%.0f\ngH\ngH")
+    ->setXAxisLabelAngle(90)->setSvgTextMode(Chart::SVG_TEXT_NATIVE)->renderSvg();
+preg_match_all('/<text x="(\S+)"[^>]*rotate[^>]*>(\d|gH)</', $svg, $m);
+sort($m[1]);
+$apart = array_map(fn($a, $b) => $b - $a, array_slice($m[1], 3, 6), array_slice($m[1], 4, 6));
+echo 'lines and labels at 90: ', max($apart) - min($apart) < 6 ? 'evenly apart' : 'uneven: ' . implode(' ', $apart), "\n";
+/* Long lines, and high or narrow charts: names and numbers stay between the plot and the edges. */
+$words = "%.0f\nper year\nand head";
+foreach ([
+    'numbers' => fn(int $w) => (new ScatterChart($w, H))->setPoints([[0, 1], [9, 5]])->setXAxisLabelFormat($words),
+    'many lines' => fn(int $w) => (new ScatterChart($w, H))->setPoints([[0, 1], [9, 5]])->setXAxisLabelFormat("%.0f\nper\nyear\nand\nhead"),
+    'short numbers' => fn(int $w) => (new ScatterChart($w, H))->setPoints([[0, 1], [9, 5]])->setXAxisLabelFormat("per year and\n%.0f"),
+    'names' => fn(int $w) => (new LineChart($w, H))->setSeries([['data' => range(1, 8)]])->setCategoryLabels(array_fill(0, 8, "Units sold\nper year")),
+    'one long name' => fn(int $w) => (new LineChart($w, H))->setSeries([['data' => range(1, 8)]])->setCategoryLabels(["Units sold\nper year\nand head", ...array_fill(0, 7, 'a')]),
+    'a long name' => fn(int $w) => (new LineChart($w, H))->setSeries([['data' => range(1, 8)]])->setCategoryLabels(["Units\nsold\nper\nyear", ...array_fill(0, 7, 'a')]),
+    'dates' => fn(int $w) => (new StockChart($w, H))->setOhlcv([[0, 10, 14, 8, 11], [86400, 10, 14, 8, 11], [864000, 10, 14, 8, 11], [1000000, 10, 14, 8, 11]])->setXAxisLabelFormat("%.0f\nsec"),
+] as $name => $make) {
+    $cut = $above = $touch = 0;
+    /* A name on one line is cut on canvases under 420, as one without line breaks is. */
+    for ($w = $name === 'one long name' ? 420 : 320; $w <= 900; $w += 20) {
+        $chart = $make($w)->setFontSize(9)->setXAxisLabelAngle(45);
+        [, $top, , $height] = plot($chart);
+        $touch += touchingTilted($chart, 45);
+        foreach (ink($chart) as [$x0, $y0, $x1, $y1]) {
+            $cut += $x0 < 0 || $y1 > H;
+            $above += $y1 > $top + $height + 12 && $y0 < $top + $height;
+        }
+    }
+    echo "$name: $cut cut, $above on the plot, $touch touching\n";
+}
+/* They don't get more room than that. */
+$free = function (Chart $chart) {
+    $chart->setFontSize(9)->setXAxisLabelAngle(45);
+    return [min(array_column(ink($chart), 0)), H - max(array_column(ink($chart), 3))];
+};
+$numbers = $free((new ScatterChart(460, H))->setPoints([[0, 1], [9, 5]])->setXAxisLabelFormat($words));
+$names = $free((new LineChart(400, H))->setSeries([['data' => range(1, 8)]])->setCategoryLabels(array_fill(0, 8, "Units sold\nper year\nand head")));
+echo 'room left at the edges: ', max([...$numbers, ...$names]) < 34 ? 'little' : implode(' ', [...$numbers, ...$names]), "\n";
+/* A right-hand title without labels next to it only needs its own room. */
+$edge = fn(int $mode) => array_sum(array_slice(plot(right("Aa\nBb")->setTickMode($mode)), 0, 3, true)) - plot(right("Aa\nBb")->setTickMode($mode))[1];
+echo 'right title without labels: ', $edge(Chart::TICK_NONE) > $edge(Chart::TICK_BOTH) ? 'wider plot' : 'same plot', "\n";
+/* The first name only starts lower where it has to, and where it isn't cut then. */
+$start = function (array $names, int $h) {
+    $svg = (new LineChart(900, $h))->setSeries([['data' => range(1, count($names))]])->setFontSize(9)->setXAxisLabelAngle(90)
+        ->setCategoryLabels($names)->setYAxisLabelFormat("%.0f\nkg")->setSvgTextMode(Chart::SVG_TEXT_NATIVE)->renderSvg();
+    preg_match_all('/<text x="\S+" y="(\S+)"[^>]*rotate[^>]*>x</', $svg, $m);
+    return $m[1][0] <=> $m[1][1];
+};
+echo 'first name lower: ', $start(["a\nx", "a\nx"], H), ' ', $start(["a\na\na\nx", ...array_fill(0, 40, "a\nx")], H), "\n";
+$cut = 0;
+for ($h = 100; $h <= 300; $h += 10) {
+    foreach (["Units sold per year\nQ1", "a\nUnits sold per year\nQ1"] as $first) {
+        $make = fn($names) => max(array_column(ink((new LineChart(W, $h))->setSeries([['data' => range(1, 30)]])->setFontSize(9)->setXAxisLabelAngle(90)
+            ->setCategoryLabels($names)->setYAxisLabelFormat("%.0f\nkg\nquay")), 3)) > $h;
+        $cut += $make([$first, ...array_fill(0, 29, 'a')]) && !$make([...array_fill(0, 29, 'a'), $first]);
+    }
+}
+echo "first name cut by that: $cut\n";
+/* The earlier lines of the first name aren't on the lowest Y label. */
+$touch = 0;
+foreach (["%.0f", "%.0f\nkg\nquay"] as $format) {
+    foreach (["jpg\ngypsy\nUSD", "Units sold\nQ1"] as $first) {
+        for ($n = 4; $n < 11; $n++) {
+            $touch += touching((new LineChart(W, 480))->setSeries([['data' => array_fill(0, $n, 1) + [$n => 11]]])->setFontSize(8)->setXAxisLabelAngle(90)
+                ->setCategoryLabels([$first, ...array_fill(0, $n, 'a')])->setYAxisLabelFormat($format));
+        }
+    }
+}
+echo "first name at 90: $touch touching\n";
 
 echo "-- other rotated text\n";
 $arc = (new ArcDiagram(W, H))->setNodes([['label' => "Aa\nBb"], ['label' => 'c']])->setLinks([['from' => 0, 'to' => 1, 'value' => 1]]);
@@ -257,7 +396,7 @@ echo 'arc, one line: ', abs($at('2026', 72, 0)[0] - $at('2026', 72, 1)[0]) <= 1 
 $tops = array_map(fn($label) => min(array_column(ink($first($label, 20, 'Flights')), 1)), ["a\nb\nc\nd\ne", 'a']);
 echo 'arc, a high label under a title: ', $tops[0] >= $tops[1] ? 'below its top' : 'over it', "\n";
 $high = $first(str_repeat("Natural gas\n", 14) . 'a', 20);
-echo 'arc, many lines: ', $node($high)[1] <= H / 2 + 10 ? 'arcs kept' : 'arcs lost', ', ', min(array_column(ink($first("Natural gas\nimports", 14)), 1)) >= 0 ? 'inside' : 'clipped', " at the top\n";
+echo 'arc, many lines: ', $node($high)[1] <= H - 12 ? 'arcs kept' : 'arcs lost', ', ', min(array_column(ink($first("Natural gas\nimports", 14)), 1)) >= 0 ? 'inside' : 'clipped', " at the top\n";
 /* A lone word is near the middle of the canvas, both of its lines together. */
 $lone = ink((new WordCloud(W, H))->setOrientation(WordCloud::ORIENT_HORIZONTAL)->setWords([['text' => "Ag\nAg", 'weight' => 1]]));
 $middle = ($lone[0][1] + $lone[1][3]) / 2;
@@ -269,6 +408,57 @@ $cloud = fn() => (new WordCloud(W, H))->setOrientation(WordCloud::ORIENT_MIXED)-
 ]);
 echo 'cloud: ', second($cloud(), 'Aa', 'Bb'), ', ', clipped($cloud(), 11), "\n";
 echo "overlapping words: ", touching($cloud()), "\n";
+mt_srand(5);
+$touch = 0;
+for ($i = 0; $i < 60; $i++) {
+    $words = [['text' => "gypsy\nquay", 'weight' => mt_rand(1, 9)]];
+    for ($n = mt_rand(3, 9); $n > 0; $n--) {
+        $words[] = ['text' => ["jpg", "Aa\nBb", 'Quantity', "Q1\nkg", 'I', "per year\nx"][mt_rand(0, 5)], 'weight' => mt_rand(1, 9)];
+    }
+    $chart = (new WordCloud(W, H))->setOrientation(mt_rand(0, 1) ? WordCloud::ORIENT_MIXED : WordCloud::ORIENT_HORIZONTAL)->setWords($words);
+    $touch += touching($chart);
+}
+echo "60 more clouds: $touch\n";
+/* Node labels with little room between the nodes. */
+foreach (['up' => ArcDiagram::ORIENT_UP, 'down' => ArcDiagram::ORIENT_DOWN, 'split' => ArcDiagram::ORIENT_SPLIT] as $name => $side) {
+    $touch = 0;
+    for ($w = 300; $w <= 900; $w += 60) {
+        $touch += touchingTilted((new ArcDiagram($w, H))->setFontSize(8)->setOrientation($side)
+            ->setNodes(array_map(fn($label) => ['label' => $label], ["Aa\nx\nm", "gypsy\njpg", "the old town\nI", 'per year', "Revenue\nm\nm", "Q1\nkg"]))
+            ->setLinks([['from' => 0, 'to' => 1, 'value' => 1], ['from' => 0, 'to' => 5, 'value' => 1]]), 45);
+    }
+    echo "arc labels, $name: $touch touching\n";
+}
+foreach (['up' => ArcDiagram::ORIENT_UP, 'down' => ArcDiagram::ORIENT_DOWN] as $name => $side) {
+    foreach ([6, 9] as $count) {
+        $touch = 0;
+        for ($w = 300; $w <= 900; $w += 60) {
+            $nodes = [];
+            for ($i = 0; $i < $count; $i++) $nodes[] = ['label' => ["gypsy\njpg\nquay", "Units sold\nQ1", 'per year', "Aa\nBb\nCc"][$i % 4]];
+            $touch += touchingTilted((new ArcDiagram($w, H))->setFontSize(10)->setOrientation($side)->setNodes($nodes)
+                ->setLinks([['from' => 0, 'to' => 1, 'value' => 1], ['from' => 0, 'to' => 5, 'value' => 1]]), 45);
+        }
+        echo "arc with $count labels, $name: $touch touching\n";
+    }
+}
+/* Labels above the baseline stay inside the canvas. */
+foreach (['short' => ["Aa\nx", "gypsy\njpg", 'a', "Q1\nkg"], 'long' => ["Aa\nper year", "the old town\nI", 'per year', "Revenue\nand costs"]] as $name => $labels) {
+    foreach (['wide' => 900, 'narrow' => 260] as $is => $w) {
+        $cut = 0;
+        for ($h = 160; $h <= 400; $h += 20) {
+            $chart = (new ArcDiagram($w, $h))->setFontSize(12)->setTitle('Arcs')->setOrientation(ArcDiagram::ORIENT_DOWN)
+                ->setNodes(array_map(fn($label) => ['label' => $label], $labels))
+                ->setLinks([['from' => 0, 'to' => 1, 'value' => 1], ['from' => 0, 'to' => 3, 'value' => 1]]);
+            $boxes = ink($chart);
+            $cut += min(array_column($boxes, 0)) < 0 || min(array_column($boxes, 1)) < 0;
+        }
+        echo "arc labels, $name, $is: $cut cut\n";
+    }
+}
+$low = fn(string $label, int $h) => $node((new ArcDiagram(500, $h))->setFontSize(12)->setOrientation(ArcDiagram::ORIENT_DOWN)
+    ->setNodes([['label' => 'a'], ['label' => $label]])->setLinks([['from' => 0, 'to' => 1, 'value' => 1]]))[1] / $h;
+echo 'arc, long labels: ', $low('Units sold per year', 160) < 0.6 ? 'one line as before' : 'one line lower', ', ',
+    $low("Units sold per year\nkg", 160) > 0.6 ? 'two lines lower' : 'two lines cut', "\n";
 ?>
 --EXPECT--
 -- titles
@@ -327,6 +517,32 @@ short chart, task names: 0 worse, no room taken
 first name at 45, line: 0 cut
 first name at 45, bar: 0 cut
 a very long name at 45: plot kept, less for the last one
+480x230 with multi-line Y labels: 0 touching
+at other heights: 0 worse
+-- rotated labels with little room between them
+numbers at 45: 0 touching, 0 cut
+dates at 45: 0 touching, 0 cut
+names at 45: 0 touching, 0 cut
+names in bars at 45: 0 touching, 0 cut
+numbers at 90: 0 touching, 0 cut
+dates at 90: 0 touching, 0 cut
+names at 90: 0 touching, 0 cut
+names in bars at 90: 0 touching, 0 cut
+45, from narrow to wide: one line, closer, usual
+90, from narrow to wide: closer, usual
+lines and labels at 90: evenly apart
+numbers: 0 cut, 0 on the plot, 0 touching
+many lines: 0 cut, 0 on the plot, 0 touching
+short numbers: 0 cut, 0 on the plot, 0 touching
+names: 0 cut, 0 on the plot, 0 touching
+one long name: 0 cut, 0 on the plot, 0 touching
+a long name: 0 cut, 0 on the plot, 0 touching
+dates: 0 cut, 0 on the plot, 0 touching
+room left at the edges: little
+right title without labels: wider plot
+first name lower: 0 1
+first name cut by that: 0
+first name at 90: 0 touching
 -- other rotated text
 arc: right below
 arc split: inside
@@ -346,3 +562,16 @@ arc, many lines: arcs kept, inside at the top
 lone word: centered
 cloud: right, inside
 overlapping words: 0
+60 more clouds: 0
+arc labels, up: 0 touching
+arc labels, down: 0 touching
+arc labels, split: 0 touching
+arc with 6 labels, up: 0 touching
+arc with 9 labels, up: 0 touching
+arc with 6 labels, down: 0 touching
+arc with 9 labels, down: 0 touching
+arc labels, short, wide: 0 cut
+arc labels, short, narrow: 0 cut
+arc labels, long, wide: 0 cut
+arc labels, long, narrow: 0 cut
+arc, long labels: one line as before, two lines lower

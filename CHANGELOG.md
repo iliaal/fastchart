@@ -36,16 +36,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   not set.
 - A non-stacked `AreaChart` with smooth or step interpolation leaves gaps at
   missing values, as linear interpolation does.
-- `ArcDiagram` with `ORIENT_DOWN` draws node labels away from the baseline and
-  makes room for them above it and on the right.
 - Rotated text with line breaks reads in order. The second line of a Y-axis
   title was drawn off the canvas, that of X labels at 90 degrees left of the
   first, and at 45 degrees on top of it. `ArcDiagram` and `WordCloud` too.
-- Later lines of an X-axis title or right-hand Y-axis title no longer run off
-  the canvas, or over the right-hand tick labels. X labels get room for theirs,
-  except on `ParetoChart`, `ViolinPlot` and `MarimekkoChart`.
+- Later lines of X and Y labels and axis titles get room, so they no longer run
+  off the canvas or over other labels. X labels at 45 degrees that are too close
+  for that go on one line. Not on `ParetoChart`, `ViolinPlot`, `MarimekkoChart`.
 - `WordCloud` centers a word with line breaks in its space. Its later lines ran
   over other words or off the canvas.
+- `ArcDiagram` with `ORIENT_DOWN` draws node labels away from the baseline and
+  makes room for them above it and on the right.
 
 ## [1.9.4] - 2026-12-30
 

@@ -219,12 +219,51 @@ int fastchart_text_draw(fastchart_target_t *t,
     return 0;
 }
 
+fastchart_ink fastchart_text_ink(const char *font_path, double font_size,
+                                 const char *text, size_t len)
+{
+    fastchart_ink ink = { 0, 0, 0, 0, 0 };
+    if (fc_flatten_usable(font_path, font_size * (4.0 / 3.0), NULL, 0) != 0) return ink;
+    FT_Face face = fastchart_ft_face(font_path);
+    const unsigned char *p = (const unsigned char *)text, *end = p + len;
+    uint32_t cp;
+    bool any = false;
+    while ((p = fc_utf8_next_cp(p, end, &cp)) != NULL) {
+        if (FT_Load_Glyph(face, FT_Get_Char_Index(face, cp),
+                          FT_LOAD_NO_BITMAP | FT_LOAD_NO_HINTING)) continue;
+        const FT_Glyph_Metrics *m = &face->glyph->metrics;
+        if (m->width > 0) {
+            double left = ink.width + m->horiBearingX / 64.0;
+            double right = left + m->width / 64.0;
+            double top = m->horiBearingY / 64.0, bottom = m->height / 64.0 - top;
+            if (!any || left < ink.left) ink.left = left;
+            if (!any || right > ink.right) ink.right = right;
+            if (!any || top > ink.above) ink.above = top;
+            if (!any || bottom > ink.below) ink.below = bottom;
+            any = true;
+        }
+        ink.width += face->glyph->advance.x / 64.0;
+    }
+    return ink;
+}
+
 int fastchart_text_draw_rotated(fastchart_target_t *t,
                                 const char *font_path, double font_size,
                                 int color, int x, int y,
                                 fastchart_align align, double angle_deg,
                                 const char *text,
                                 char *err_buf, size_t err_buf_n)
+{
+    return fastchart_text_draw_lines(t, font_path, font_size, color, x, y, align,
+                                     angle_deg, text, NULL, err_buf, err_buf_n);
+}
+
+int fastchart_text_draw_lines(fastchart_target_t *t,
+                              const char *font_path, double font_size,
+                              int color, int x, int y,
+                              fastchart_align align, double angle_deg,
+                              const char *text, const double *offsets,
+                              char *err_buf, size_t err_buf_n)
 {
     if (!font_path || !*font_path) {
         if (err_buf && err_buf_n) snprintf(err_buf, err_buf_n, "no font path set");
@@ -282,7 +321,7 @@ int fastchart_text_draw_rotated(fastchart_target_t *t,
         size_t len = end ? (size_t)(end - p) : strlen(p);
 
         if (len > 0) {
-            double offset = line_no * line_step;
+            double offset = offsets ? offsets[line_no] : line_no * line_step;
             double line_x = (double)x + offset * sin_t;
             double line_y = (double)y + offset * cos_t;
 #ifdef HAVE_FASTCHART_PDF

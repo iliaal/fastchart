@@ -43,6 +43,25 @@ int fastchart_text_draw_rotated(fastchart_target_t *t,
                                 const char *text,
                                 char *err_buf, size_t err_buf_n);
 
+/* The same, with the lines offsets[0], offsets[1], ... pixels below (x, y) on
+ * the unrotated text. NULL steps them by the line height. */
+int fastchart_text_draw_lines(fastchart_target_t *t,
+                              const char *font_path, double font_size,
+                              int color, int x, int y,
+                              fastchart_align align, double angle_deg,
+                              const char *text, const double *offsets,
+                              char *err_buf, size_t err_buf_n);
+
+/* What the glyphs of one line cover, in pixels: from `left` to `right` of its
+ * start, and `above` to `below` its baseline. All 0 for a blank line. `width`
+ * is what the line is aligned by. */
+typedef struct {
+    double left, right, above, below, width;
+} fastchart_ink;
+
+fastchart_ink fastchart_text_ink(const char *font_path, double font_size,
+                                 const char *text, size_t len);
+
 /* Measure rendered bounds. *out_w and *out_h are populated on success.
  * `t` carries the DPI used during the measurement so the bounds match
  * what the corresponding draw call will produce. `t` may be NULL for a

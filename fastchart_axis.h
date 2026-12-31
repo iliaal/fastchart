@@ -354,6 +354,17 @@ void fastchart_reserve_image_map_areas(fastchart_obj *b, int cap);
 int fastchart_extra_lines_height(fastchart_target_t *t, const char *font,
                                  double size, const char *text);
 
+/* How to draw a label at `angle` degrees (45 or 90) whose lines, `more` pixels
+ * from first to last, don't fit in the `gap` to the next label. Sets *offsets,
+ * which the caller frees, to draw them closer together, from the first line's to
+ * 0 for the last. Where that isn't enough, returns the width that a 45 degree
+ * label has on one line. */
+int fastchart_tight_label(int angle, const char *font, double size,
+                          const char *text, int more, int gap, double **offsets);
+
+/* A copy of `text` with a space for each line break. */
+char *fastchart_join_lines(const char *text);
+
 /* Baseline and alignment of a tick label below the X axis at the chart's
  * setXAxisLabelAngle(). `label_h` is the ascender height in pixels. */
 void fastchart_x_label_anchor(const fastchart_target_t *t,
@@ -366,6 +377,13 @@ void fastchart_draw_x_label(fastchart_target_t *t, const fastchart_obj *chart,
                             const char *font, double size, int color,
                             int x, int y, fastchart_align align,
                             const char *text);
+
+/* The same for one of several labels, `gap` pixels apart. The lines of a
+ * rotated label are drawn closer together to fit in that. 0 is any gap. */
+void fastchart_draw_spaced_x_label(fastchart_target_t *t, const fastchart_obj *chart,
+                                   const char *font, double size, int color,
+                                   int x, int y, fastchart_align align,
+                                   const char *text, int gap);
 
 /* Numeric X axis (ticks + gridlines + labels) for charts that put the
  * value axis on X (horizontal-bar). Mirror of fastchart_draw_y_axis. */
