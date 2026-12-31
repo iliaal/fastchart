@@ -31,6 +31,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   window.
 - `renderToFile()` no longer leaks the staging file name when the final link
   over an existing destination fails.
+- On Linux without `/proc`, as in some chroots, `renderToFile()` no longer
+  fails with "parent directory is outside open_basedir" when `open_basedir` is
+  not set.
 
 ## [1.9.4] - 2026-12-30
 

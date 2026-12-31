@@ -7429,6 +7429,8 @@ static int fastchart_atomic_unlink_same(int dir_fd, zend_string *name,
 static int fastchart_atomic_check_pinned_parent(
 		fastchart_atomic_file_t *file)
 {
+	/* Nothing to enforce, and /proc may be absent (chroot). */
+	if (!PG(open_basedir) || !*PG(open_basedir)) return 0;
 #if defined(__linux__) || defined(__APPLE__)
 	char resolved[MAXPATHLEN];
 	size_t length;
@@ -7454,14 +7456,14 @@ static int fastchart_atomic_check_pinned_parent(
 	memcpy(resolved + length, ZSTR_VAL(file->final_name),
 		basename_length + 1);
 	if (php_check_open_basedir(resolved)) return -1;
+	return 0;
 #else
 	/* No pinned-fd introspection here: without a resolved parent path
 	 * there is nothing to check against open_basedir, so fail closed
-	 * while a restriction is active. Without one, nothing to enforce. */
-	if (PG(open_basedir) && *PG(open_basedir)) return -1;
+	 * while a restriction is active. */
 	(void)file;
+	return -1;
 #endif
-	return 0;
 }
 #endif
 
@@ -7750,8 +7752,8 @@ static void fastchart_mark_renameat2_unsupported(zend_stat_t *st)
 #endif
 
 #if defined(__linux__)
-static int fastchart_atomic_install_fd(int source_fd, int dir_fd,
-		const char *name)
+static int fastchart_atomic_install_fd(int source_fd, const char *source_name,
+		int dir_fd, const char *name)
 {
 #ifdef AT_EMPTY_PATH
 	if (linkat(source_fd, "", dir_fd, name, AT_EMPTY_PATH) == 0) {
@@ -7765,7 +7767,13 @@ static int fastchart_atomic_install_fd(int source_fd, int dir_fd,
 		errno = ENAMETOOLONG;
 		return -1;
 	}
-	return linkat(AT_FDCWD, fd_path, dir_fd, name, AT_SYMLINK_FOLLOW);
+	int rc = linkat(AT_FDCWD, fd_path, dir_fd, name, AT_SYMLINK_FOLLOW);
+	if (rc != 0 && errno == ENOENT) {
+		/* No /proc: link the temporary by name, as on other POSIX systems.
+		 * The callers' identity check rejects a substituted entry. */
+		rc = linkat(dir_fd, source_name, dir_fd, name, 0);
+	}
+	return rc;
 }
 #endif
 
@@ -8288,7 +8296,8 @@ int fastchart_atomic_file_commit(fastchart_atomic_file_t *file,
 	if (stage_install) {
 		install_name = strpprintf(0, "%s.commit",
 			ZSTR_VAL(file->tmp_name));
-		if (fastchart_atomic_install_fd(pinned_temp_fd, file->dir_fd,
+		if (fastchart_atomic_install_fd(pinned_temp_fd,
+				ZSTR_VAL(file->tmp_name), file->dir_fd,
 				ZSTR_VAL(install_name)) != 0) {
 			zend_throw_error(NULL, "%s could not secure finalization for %s",
 				file->where, p);
@@ -8415,7 +8424,8 @@ int fastchart_atomic_file_commit(fastchart_atomic_file_t *file,
 			} else {
 #ifdef __linux__
 				install_rc = fastchart_atomic_install_fd(pinned_temp_fd,
-					file->dir_fd, ZSTR_VAL(file->final_name));
+					ZSTR_VAL(file->tmp_name), file->dir_fd,
+					ZSTR_VAL(file->final_name));
 #else
 				/* POSIX has no portable fd-to-name link operation. The
 				 * no-clobber link plus the identity check below preserves
