@@ -13,6 +13,8 @@ fastchart
  *     bar (pane top); close == low gives -100 (pane bottom).
  *   - strictly rising highs and lows: Aroon Up = 100 (top line),
  *     Aroon Down = 0 (bottom line), both flat.
+ *   - flat OHLC at 0.1, which a mean does not reproduce exactly:
+ *     CCI = 0, on the same pane row as the flat 100 series.
  * Indicator pane series are the only 2px lines in the document, so
  * they can be extracted by stroke-width. */
 
@@ -54,6 +56,15 @@ foreach (['addATR' => 'atr', 'addStdDev' => 'stddev', 'addCCI' => 'cci'] as $met
          " ", ($clean ? 'finite' : 'NON-FINITE'), "\n";
 }
 
+$tenth = [];
+for ($i = 0; $i < 30; $i++) {
+    $tenth[] = [1700000000 + $i * 86400, 0.1, 0.1, 0.1, 0.1, 1000];
+}
+echo "cci_inexact_flat_is_zero: ",
+    (distinct_ys(pane_lines($mk($tenth)->addCCI(20)->renderSvg()))
+        === distinct_ys(pane_lines($mk($flat)->addCCI(20)->renderSvg()))
+        ? 'yes' : 'NO'), "\n";
+
 /* Williams %R: close==high -> 0 (top of the [-100, 0] pane);
  * close==low -> -100 (bottom). Both constant; top strictly above. */
 $top = distinct_ys(pane_lines($mk($rise_hi)->addWilliamsR(5)->renderSvg()));
@@ -77,6 +88,7 @@ echo "pane_top_agrees: ", (abs($top[0] - $ys[0]) < 0.001 ? 'yes' : 'NO'), "\n";
 atr: constant finite
 stddev: constant finite
 cci: constant finite
+cci_inexact_flat_is_zero: yes
 wr_high_constant: yes
 wr_low_constant: yes
 wr_high_above_low: yes

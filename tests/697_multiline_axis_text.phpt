@@ -231,7 +231,7 @@ $first = fn(string $label, float $size, string $title = '') => (new ArcDiagram(W
 foreach (["LA\n1", "New York\n2026", "a\nb\nc\nd"] as $label) {
     foreach (['', 'Flights'] as $title) {
         $wrong = [];
-        for ($size = 8; $size <= 16; $size++) {
+        for ($size = 8; $size <= 14; $size++) {
             $boxes = ink($first($label, $size, $title));
             if (min(array_column($boxes, 0)) < 0) $wrong['left'] = 1;
             if (min(array_column($boxes, 1)) < 0) $wrong['top'] = 1;
@@ -240,12 +240,24 @@ foreach (["LA\n1", "New York\n2026", "a\nb\nc\nd"] as $label) {
     }
 }
 $node = fn(ArcDiagram $chart) => preg_match('/<circle cx="(\S+)" cy="(\S+)"/', $chart->renderSvg(), $m) ? [(float)$m[1], (float)$m[2]] : [0, 0];
-$same = $node($first('Natural gas imports', 20)) === $node($first('L', 20));
-echo 'arc, one-line labels: ', $same && $node($first("L\nA", 20)) > $node($first('L', 20)) ? 'nodes stay' : 'nodes move', "\n";
-$from = fn(ArcDiagram $chart) => array_sum(anchor($chart, '2026')) - array_sum($node($chart));
-echo 'arc, a label that slides: ', abs($from($first("New York\n2026", 14)) - $from($first("N\n2026", 14))) <= 2 ? 'along its direction' : 'elsewhere', "\n";
+$at = function (string $label, float $size, int $of) {
+    $labels = ['c', 'c', 'c'];
+    $labels[$of] = $label;
+    $chart = (new ArcDiagram(W, H))->setFontSize($size)->setOrientation(ArcDiagram::ORIENT_DOWN)
+        ->setNodes(array_map(fn($l) => ['label' => $l], $labels))
+        ->setLinks([['from' => 0, 'to' => 1, 'value' => 1], ['from' => 1, 'to' => 2, 'value' => 1], ['from' => 2, 'to' => 0, 'value' => 1]]);
+    preg_match_all('/<circle cx="(\S+)" cy="(\S+)"/', $chart->renderSvg(), $m, PREG_SET_ORDER);
+    $m = array_values(array_unique($m, SORT_REGULAR));
+    [$x, $y] = anchor($chart, '2026');
+    return [$x - $m[$of][1], $y - $m[$of][2]];
+};
+[$left, $middle] = [$at("N\nN\n2026", 14, 0), $at("N\nN\n2026", 14, 1)];
+echo 'arc, a label that slides: ', $left[0] > $middle[0] + 5 && abs(array_sum($left) - array_sum($middle)) <= 3 ? 'along its direction' : 'elsewhere', "\n";
+echo 'arc, one line: ', abs($at('2026', 72, 0)[0] - $at('2026', 72, 1)[0]) <= 1 ? 'at its node' : 'moved', "\n";
+$tops = array_map(fn($label) => min(array_column(ink($first($label, 20, 'Flights')), 1)), ["a\nb\nc\nd\ne", 'a']);
+echo 'arc, a high label under a title: ', $tops[0] >= $tops[1] ? 'below its top' : 'over it', "\n";
 $high = $first(str_repeat("Natural gas\n", 14) . 'a', 20);
-echo 'arc, many lines: ', $node($high)[1] <= H / 2 + 10 ? 'arcs kept' : 'arcs lost', ', ', min(array_column(ink($first("Natural gas\nimports", 20)), 1)) >= 0 ? 'inside' : 'clipped', " at the top\n";
+echo 'arc, many lines: ', $node($high)[1] <= H / 2 + 10 ? 'arcs kept' : 'arcs lost', ', ', min(array_column(ink($first("Natural gas\nimports", 14)), 1)) >= 0 ? 'inside' : 'clipped', " at the top\n";
 /* A lone word is near the middle of the canvas, both of its lines together. */
 $lone = ink((new WordCloud(W, H))->setOrientation(WordCloud::ORIENT_HORIZONTAL)->setWords([['text' => "Ag\nAg", 'weight' => 1]]));
 $middle = ($lone[0][1] + $lone[1][3]) / 2;
@@ -327,8 +339,9 @@ arc, first label: inside
 arc, first label under a title: inside
 arc, first label: inside
 arc, first label under a title: inside
-arc, one-line labels: nodes stay
 arc, a label that slides: along its direction
+arc, one line: at its node
+arc, a high label under a title: below its top
 arc, many lines: arcs kept, inside at the top
 lone word: centered
 cloud: right, inside

@@ -1,0 +1,131 @@
+name: macOS
+
+# GitHub's Mac runners are few and slow to start, so these jobs run weekly and
+# before a release (start them by hand), not on pull requests.
+on:
+  schedule:
+    - cron: '10 6 * * 6'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    name: PHP ${{ matrix.php }} - macOS
+    runs-on: macos-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.1', '8.2', '8.3', '8.4', '8.5']
+    env:
+      PHP_VERSION: ${{ matrix.php }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install build dependencies
+        run: brew install freetype libpng jpeg-turbo webp pkg-config
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@03f1790a3e1665de6b6f61cf3d7c08852bad595a # main # zizmor: ignore[stale-action-refs,ref-version-mismatch]
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: gd
+          tools: phpize, php-config
+
+      - name: Build extension
+        run: |
+          # On Apple Silicon Homebrew installs into /opt/homebrew;
+          # PKG_CONFIG_PATH usually picks up keg-only / non-default
+          # prefixes automatically, but jpeg-turbo is keg-only so we
+          # add it explicitly.
+          export PKG_CONFIG_PATH="$(brew --prefix jpeg-turbo)/lib/pkgconfig:$(brew --prefix freetype)/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
+          phpize
+          ./configure --enable-fastchart --enable-fastchart-dev
+          make -j$(sysctl -n hw.ncpu)
+
+      - name: Verify gd capabilities (guard against silent mass-skips)
+        # Same guard as the Linux lane: gd round-trip tests need
+        # gd with WebP/JPEG/FreeType. macOS gd comes from setup-php's
+        # `extensions: gd`; if that build ever loses a codec those tests
+        # would skip silently and the lane would still go green.
+        run: |
+          php -r '
+            if (!extension_loaded("gd")) {
+              fwrite(STDERR, "gd not loaded; ~91 raster round-trip tests would skip silently\n");
+              exit(1);
+            }
+            $i = gd_info();
+            $need = ["WebP Support", "JPEG Support", "FreeType Support", "PNG Support"];
+            $missing = [];
+            foreach ($need as $k) { if (empty($i[$k])) { $missing[] = $k; } }
+            if ($missing) {
+              fwrite(STDERR, "gd is missing: " . implode(", ", $missing) . "\n");
+              exit(1);
+            }
+            echo "gd capabilities OK: " . implode(", ", $need) . "\n";
+          '
+
+      - name: Select a usable macOS test font
+        run: |
+          php -r '
+            $fonts = [
+              getenv("FC_FONT") ?: "",
+              "/Library/Fonts/Arial.ttf",
+              "/System/Library/Fonts/Supplemental/Arial.ttf",
+              "/System/Library/Fonts/Helvetica.ttc",
+            ];
+            foreach ($fonts as $font) {
+              if (is_readable($font) && @imagettfbbox(12, 0, $font, "FastChart") !== false) {
+                file_put_contents(getenv("GITHUB_ENV"), "FC_FONT=$font\n", FILE_APPEND);
+                echo "Test font: $font\n";
+                exit(0);
+              }
+            }
+            fwrite(STDERR, "No usable macOS test font found\n");
+            exit(1);
+          '
+
+      - name: Run tests
+        run: |
+          export TEST_PHP_EXECUTABLE=$(which php)
+          # gd is already loaded by shivammathur/setup-php's extensions: gd
+          # (writes extension=gd to php.ini). Adding -d extension=gd on top
+          # makes PHP 8.4+ emit "Module already loaded" warnings that
+          # prepend to every test's stdout and break --EXPECT-- matching.
+          export TEST_PHP_ARGS="-d extension=$(pwd)/modules/fastchart.so"
+          export NO_INTERACTION=1
+          set +e
+          php run-tests.php --show-diff -g FAIL,BORK,LEAK,XLEAK,SKIP tests/ 2>&1 | tee /tmp/test-output.txt
+          rc=${PIPESTATUS[0]}
+          set -e
+          if [ "$rc" -ne 0 ]; then
+            echo "::error::run-tests.php exited $rc on PHP ${PHP_VERSION} - macOS (crash / BORK / aborted before summary)"
+            grep -E '^FAIL\b|^FAILED TEST|^BORK' /tmp/test-output.txt || true
+            exit 1
+          fi
+          if grep -Eq '^Tests failed[[:space:]]*:[[:space:]]*[1-9]' /tmp/test-output.txt; then
+            echo "::error::Tests failed on PHP ${PHP_VERSION} - macOS"
+            grep -E '^FAIL\b|^FAILED TEST' /tmp/test-output.txt || true
+            exit 1
+          fi
+          # Skip ceiling. macOS loads gd and is built without pdfio.
+          # FC_FONT enables the shared font fixtures. Keep the existing
+          # ceiling for PDF, platform, and environment skips, including
+          # tests/467 (writable root) and tests/470 (Linux procfs).
+          SKIPPED=$(grep -oE '^Tests skipped[[:space:]]*:[[:space:]]*[0-9]+' /tmp/test-output.txt | grep -oE '[0-9]+' | head -1)
+          SKIPPED=${SKIPPED:-0}
+          echo "Tests skipped: $SKIPPED (ceiling 36)"
+          if [ "$SKIPPED" -gt 36 ]; then
+            echo "::error::Skip count $SKIPPED exceeds ceiling 36 on PHP ${PHP_VERSION} - macOS: a capability likely vanished; tests are hiding in the skip counter"
+            grep -E '^SKIP\b' /tmp/test-output.txt || true
+            exit 1
+          fi

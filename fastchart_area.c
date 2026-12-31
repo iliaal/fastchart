@@ -545,52 +545,60 @@ int fastchart_area_render_to_target(fastchart_area_obj *self, fastchart_target_t
 
             if (curve) {
                 /* Curved fill: densified top edge, then a straight
-                 * baseline back to close the polygon. */
+                 * baseline back to close the polygon. One per NaN-delimited
+                 * run, like the straight path below. */
                 int vcap = max_len * 21 + 8;
                 fastchart_point_t *raw = emalloc((size_t)max_len * sizeof(fastchart_point_t));
                 fastchart_point_t *dens = emalloc((size_t)vcap * sizeof(fastchart_point_t));
-                for (int i = 0; i < max_len; i++) {
-                    double v = area_read_value(&series[s], i);
-                    if (isnan(v)) v = rng->log_scale ? rng->min : 0.0;
-                    raw[i].x = fastchart_x_categorical_center(&plot, i, max_len);
-                    raw[i].y = fastchart_y_to_pixel(v, rng, &plot);
-                }
-                int dn = area_densify(interp, raw, max_len, dens, vcap);
-                if (dn >= 2) {
-                    int fcap = dn + 2;
-                    fastchart_point_t *fp = emalloc((size_t)fcap * sizeof(fastchart_point_t));
-                    int fn = 0;
-                    for (int i = 0; i < dn; i++) fp[fn++] = dens[i];
-                    fp[fn].x = dens[dn - 1].x; fp[fn].y = zero_y; fn++;
-                    fp[fn].x = dens[0].x;      fp[fn].y = zero_y; fn++;
-                    if (base->gradient_from >= 0 && base->gradient_to >= 0) {
-                        /* Same fully-transparent skip as the band and
-                         * straight paths: a composed alpha of 0 paints
-                         * nothing so SVG and PDF agree (a zero high byte
-                         * from a bare 24-bit RGB stays opaque). */
-                        if (alpha_byte != 0) {
-                            uint32_t a = (uint32_t)alpha_byte & 0xFFu;
-                            uint32_t grad_from = (a << 24) |
-                                ((uint32_t)base->gradient_from &
-                                 0xFFFFFFu);
-                            uint32_t grad_to = (a << 24) |
-                                ((uint32_t)base->gradient_to &
-                                 0xFFFFFFu);
-                            fastchart_target_gradient_polygon(t, fp, fn,
-                                grad_from, grad_to, (int)base->gradient_dir);
+                int n_run = 0;
+                for (int i = 0; i <= max_len; i++) {
+                    double v = i < max_len
+                        ? area_read_value(&series[s], i) : NAN;
+                    if (!isnan(v)) {
+                        raw[n_run].x = fastchart_x_categorical_center(&plot, i, max_len);
+                        raw[n_run].y = fastchart_y_to_pixel(v, rng, &plot);
+                        n_run++;
+                        continue;
+                    }
+                    if (n_run == 0) continue;
+                    int dn = area_densify(interp, raw, n_run, dens, vcap);
+                    if (dn >= 2) {
+                        int fcap = dn + 2;
+                        fastchart_point_t *fp = emalloc((size_t)fcap * sizeof(fastchart_point_t));
+                        int fn = 0;
+                        for (int i = 0; i < dn; i++) fp[fn++] = dens[i];
+                        fp[fn].x = dens[dn - 1].x; fp[fn].y = zero_y; fn++;
+                        fp[fn].x = dens[0].x;      fp[fn].y = zero_y; fn++;
+                        if (base->gradient_from >= 0 && base->gradient_to >= 0) {
+                            /* Same fully-transparent skip as the band and
+                             * straight paths: a composed alpha of 0 paints
+                             * nothing so SVG and PDF agree (a zero high byte
+                             * from a bare 24-bit RGB stays opaque). */
+                            if (alpha_byte != 0) {
+                                uint32_t a = (uint32_t)alpha_byte & 0xFFu;
+                                uint32_t grad_from = (a << 24) |
+                                    ((uint32_t)base->gradient_from &
+                                     0xFFFFFFu);
+                                uint32_t grad_to = (a << 24) |
+                                    ((uint32_t)base->gradient_to &
+                                     0xFFFFFFu);
+                                fastchart_target_gradient_polygon(t, fp, fn,
+                                    grad_from, grad_to, (int)base->gradient_dir);
+                            }
+                        } else {
+                            fastchart_target_polygon(t, fp, fn, alpha_handle, 1, 0);
                         }
-                    } else {
-                        fastchart_target_polygon(t, fp, fn, alpha_handle, 1, 0);
+                        if (edge_handle >= 0) {
+                            fastchart_target_polygon(t, fp, fn, edge_handle, 0, 1);
+                        }
+                        efree(fp);
                     }
-                    if (edge_handle >= 0) {
-                        fastchart_target_polygon(t, fp, fn, edge_handle, 0, 1);
+                    for (int i = 1; i < dn; i++) {
+                        fastchart_target_line(t, dens[i - 1].x, dens[i - 1].y,
+                                              dens[i].x, dens[i].y, base_handle, 2,
+                                              FASTCHART_DASH_SOLID);
                     }
-                    efree(fp);
-                }
-                for (int i = 1; i < dn; i++) {
-                    fastchart_target_line(t, dens[i - 1].x, dens[i - 1].y,
-                                          dens[i].x, dens[i].y, base_handle, 2,
-                                          FASTCHART_DASH_SOLID);
+                    n_run = 0;
                 }
                 efree(raw); efree(dens);
                 continue;

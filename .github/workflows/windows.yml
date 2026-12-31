@@ -32,7 +32,10 @@ jobs:
         uses: php/php-windows-builder/extension-matrix@227d3cb94e4fd9e9ab9459020df2394ee9a00eb4 # 1.10.0
         with:
           extension-url: ${{ github.event.repository.html_url }}
-          php-version-list: '8.1, 8.2, 8.3, 8.4, 8.5, 8.6'
+          # Pull requests build one PHP version per Visual Studio toolset, x64 only.
+          # A push to master builds everything a release ships.
+          php-version-list: ${{ github.event_name == 'pull_request' && '8.2, 8.4, 8.6' || '8.1, 8.2, 8.3, 8.4, 8.5, 8.6' }}
+          arch-list: ${{ github.event_name == 'pull_request' && 'x64' || 'x64, x86' }}
 
   windows-build:
     name: Build ${{ matrix.php-version }} ${{ matrix.arch }} ${{ matrix.ts }}
@@ -156,7 +159,10 @@ jobs:
             '543_font_pinned_directory_swap.phpt',
             '597_benchmark_report_preservation.phpt',
             '609_atomic_abort_probe.phpt',
-            '691_jpeg_render_to_file_stops_at_timeout.phpt'
+            '691_jpeg_render_to_file_stops_at_timeout.phpt',
+            '692_plutovg_stroker_alloc_failure.phpt',
+            '695_render_to_file_commit_failure_no_leak.phpt',
+            '696_render_to_file_without_procfs.phpt'
           )
           $skipRows = @(Select-String -Path win-tests.txt -Pattern '^SKIP ')
           foreach ($test in $platformSkips) {
