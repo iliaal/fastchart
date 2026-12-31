@@ -13,6 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   channels two digits at a time. A 1,000-point area chart took 0.114 ms, not
   0.146 ms (median of five runs), on Linux x86-64; same SVG.
 
+### Fixed
+
+- `setXAxisLabelAngle()` rotates the category labels of `ParetoChart`,
+  `ViolinPlot` and `MarimekkoChart`, which ignored it. The plot makes room for
+  them but keeps a quarter of its width and height, so very long ones are cut.
+
 ## [1.9.4] - 2026-12-30
 
 ### Fixed
