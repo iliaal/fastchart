@@ -29,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `StockChart::addStdDev()` and `addBollingerBands()` no longer report 0 or a
   wrong deviation for windows that follow a very large close which has left the
   window.
+- `renderToFile()` no longer leaks the staging file name when the final link
+  over an existing destination fails.
 
 ## [1.9.4] - 2026-12-30
 

@@ -8631,7 +8631,8 @@ failed:
 		}
 		zend_string_release(backup_name);
 	}
-	if (install_staged) zend_string_release(install_name);
+	/* Named but not staged when the staging link itself failed. */
+	if (install_name != file->tmp_name) zend_string_release(install_name);
 	fastchart_atomic_file_release_location(file);
 	zend_string_release(file->tmp_path);
 	file->tmp_path = NULL;
