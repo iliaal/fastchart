@@ -25,6 +25,16 @@
 #include "fastchart_axis.h"
 #include "fastchart_text.h"
 
+/* How far right a 45 degree label whose first line ends at x has to go to
+ * start inside the canvas. */
+static int arc_label_slide(fastchart_target_t *t, const char *font, double size,
+                           const char *label, int x)
+{
+    int start = x - (int)(0.707 * (fastchart_text_width(t, font, size, label)
+                                   + fastchart_text_line_height(t, font, size)));
+    return start < 2 ? 2 - start : 0;
+}
+
 /* Arc diagram: nodes sit on a single baseline, each link is drawn as a
  * semicircular (elliptical for long spans) open arc connecting its two
  * endpoints. Link arcs bulge to one side of the baseline per the
@@ -84,11 +94,37 @@ int fastchart_arc_render_to_target(fastchart_arc_obj *self, fastchart_target_t *
                               &plot_x0, &plot_y0, &plot_x1, &plot_y1);
     if (plot_x1 <= plot_x0) { efree(incident); return 0; }
 
+    const char *font = fastchart_resolve_font((fastchart_obj *)self, FC_FONT_LABEL);
+    double size = fastchart_resolve_font_size(
+        (fastchart_obj *)self, FC_FONT_LABEL, base_size);
+    /* The first line of a label above its node starts higher and further left
+     * than a label's only one. `rise` is that, and how far the label slides
+     * up and right to start inside the canvas. */
+    int rise = 0;
+    for (int i = 0; font && self->orientation == FASTCHART_ARC_ORIENT_DOWN
+         && !self->has_plot_rect && i < self->node_count; i++) {
+        if (!self->nodes[i].label) continue;
+        int more = (int)(0.707 * fastchart_extra_lines_height(
+            t, font, size, self->nodes[i].label));
+        if (more == 0) continue;
+        double cx = self->node_count > 1
+            ? plot_x0 + (double)(plot_x1 - plot_x0) * i / (self->node_count - 1)
+            : (plot_x0 + plot_x1) / 2.0;
+        int slide = arc_label_slide(t, font, size, self->nodes[i].label, (int)cx - more);
+        if (more + slide > rise) rise = more + slide;
+    }
+
     double base_y;
     int arc_h_up, arc_h_dn;
     switch (self->orientation) {
         case FASTCHART_ARC_ORIENT_DOWN:
             base_y = plot_y0 + label_band;
+            if (rise > 0) {
+                int need = top_pad + 9 + rise + 2 * fastchart_text_line_height(t, font, size);
+                int most = plot_y0 + (plot_y1 - plot_y0) / 2;
+                if (need > most) need = most;
+                if (base_y < need) base_y = need;
+            }
             arc_h_up = 0;
             arc_h_dn = (int)(plot_y1 - base_y);
             break;
@@ -154,9 +190,6 @@ int fastchart_arc_render_to_target(fastchart_arc_obj *self, fastchart_target_t *
                              start_deg, end_deg, color, 0, thickness);
     }
 
-    const char *font = fastchart_resolve_font((fastchart_obj *)self, FC_FONT_LABEL);
-    double size = fastchart_resolve_font_size(
-        (fastchart_obj *)self, FC_FONT_LABEL, base_size);
     int labels_below = (self->orientation != FASTCHART_ARC_ORIENT_DOWN);
     for (int i = 0; i < self->node_count; i++) {
         int color = self->nodes[i].color_rgb >= 0
@@ -180,8 +213,17 @@ int fastchart_arc_render_to_target(fastchart_arc_obj *self, fastchart_target_t *
             if (more > 0) {
                 int reach = more + fastchart_text_line_height(t, font, size) / 4;
                 if (!labels_below) {
+                    int descent = fastchart_text_line_height(t, font, size) / 4;
                     cx -= more;
-                    ly -= reach;
+                    ly = cy - more - (int)(1.414 * (r + 1 + descent));
+                    /* Slide a label that starts left of the canvas along its
+                     * own direction, which keeps it off the nodes. */
+                    int slide = arc_label_slide(t, font, size, self->nodes[i].label, cx);
+                    if (slide > ly - top_pad) slide = ly - top_pad;
+                    if (slide > 0) {
+                        cx += slide;
+                        ly -= slide;
+                    }
                 } else if (cx > W - 1 - reach) {
                     cx = W - 1 - reach;
                 }

@@ -9,7 +9,7 @@ if (!str_contains($c->renderSvg(), '<text ')) echo 'skip no usable default font'
 ?>
 --FILE--
 <?php
-use FastChart\{ArcDiagram, BoxPlot, Chart, LineChart, ScatterChart, StockChart, Waterfall, WordCloud};
+use FastChart\{ArcDiagram, AreaChart, BarChart, BoxPlot, Chart, GanttChart, LineChart, ScatterChart, StockChart, Waterfall, WordCloud};
 
 const W = 480;
 const H = 320;
@@ -148,6 +148,71 @@ echo 'line break at the end: ', $size(["a\n", 'a', 'b']) === $size(['a', 'a', 'b
 /* Many lines leave some of the plot. */
 echo 'forty lines: ', plot(line()->setCategoryLabels([str_repeat("a\n", 39) . 'a']))[3] > H / 3 ? 'plot kept' : 'plot lost', "\n";
 
+/* Labels that aren't drawn take no room either: every second one, or more than the data has. */
+$plain = plot(line()->setCategoryLabels(['a', 'b', 'c']));
+foreach ([0, 45, 90] as $angle) {
+    $sizes = array_map(fn($c) => plot($c->setXAxisLabelAngle($angle)), [
+        line()->setCategoryLabels(['a', 'b', 'c'])->setXLabelStride(2),
+        line()->setCategoryLabels(['a', "b\nb\nb", 'c'])->setXLabelStride(2),
+        line()->setCategoryLabels(['a', 'b', 'c', "d\nd\nd"]),
+        (new BarChart(W, H))->setSeries([['data' => [1, 5, 3]]])->setXAxisTitle('x')->setYAxisTitle('y')->setCategoryLabels(['a', 'b', 'c', "d\nd\nd"]),
+        (new AreaChart(W, H))->setSeries([['data' => [1, 5, 3]]])->setXAxisTitle('x')->setYAxisTitle('y')->setCategoryLabels(['a', 'b', 'c', "d\nd\nd"]),
+    ]);
+    echo "undrawn labels at $angle: ", count(array_unique(array_column($sizes, 3))) === 1
+        && count(array_unique(array_column(array_slice($sizes, 0, 3), 0))) === 1 ? 'same plot' : 'smaller plot', "\n";
+}
+/* On a short chart, later lines leave the tick labels, row names and titles of the Y axis their room. */
+$short = [
+    'numbers' => fn(string $b, int $h) => (new LineChart(W, $h))->setSeries([['data' => [10, 20, 15]]])->setCategoryLabels(['a', $b, 'c']),
+    'right numbers' => fn(string $b, int $h) => (new LineChart(W, $h))->setSeries([['data' => [0, 1]], ['data' => [10, 21], 'axis' => 'right']])
+        ->setSecondaryYAxis(true)->setYAxisRange(0, 1)->setCategoryLabels([$b, 'c']),
+    'title' => fn(string $b, int $h) => (new LineChart(W, $h))->setSeries([['data' => [10, 20, 15]]])->setCategoryLabels(['a', $b, 'c'])->setYAxisTitle('Units sold in the year'),
+    'right title' => fn(string $b, int $h) => (new LineChart(W, $h))->setSeries([['data' => [1, 5]], ['data' => [1, 9], 'axis' => 'right']])
+        ->setSecondaryYAxis(true)->setSecondaryYAxisTitle('Units sold in the year')->setCategoryLabels([$b, 'c']),
+    'bar names' => fn(string $b, int $h) => (new BarChart(W, $h))->setSeries([['data' => [1, 5, 3]]])->setOrientation(BarChart::BAR_HORIZONTAL)
+        ->setCategoryLabels(["a\nb", "c\nd", "e\nf"])->setXAxisLabelFormat('%.0f' . substr($b, 1)),
+    'task names' => fn(string $b, int $h) => (new GanttChart(W, $h))->setTasks(array_map(fn($i) => ['name' => "a\n$i", 'start' => 0, 'end' => 9e5], range(1, 7)))
+        ->setXAxisLabelFormat('%.0f' . substr($b, 1)),
+];
+foreach ($short as $name => $make) {
+    $worse = $lower = 0;
+    for ($h = 90; $h <= 260; $h++) {
+        [$one, $two] = [$make('b', $h), $make("b\nb\nb", $h)];
+        $top = fn($chart) => min(array_column(ink($chart), 1)) < 0;
+        /* The names and numbers of the Y axis, and the titles, are left or right of the plot. */
+        $side = function ($chart) {
+            [$x, , $w] = plot($chart);
+            $boxes = array_values(array_filter(ink($chart), fn($b) => $b[2] < $x || $b[0] > $x + $w));
+            $n = 0;
+            foreach ($boxes as $i => $a) foreach (array_slice($boxes, $i + 1) as $b) {
+                $n += min($a[2], $b[2]) - max($a[0], $b[0]) > 0 && min($a[3], $b[3]) - max($a[1], $b[1]) > 0;
+            }
+            return $n;
+        };
+        $worse += $side($two) > 0 && $side($one) === 0 || $top($two) && !$top($one);
+        $lower += plot($two)[3] < plot($one)[3];
+    }
+    echo "short chart, $name: $worse worse", $lower ? '' : ', no room taken', "\n";
+}
+/* The first of several rotated names starts inside the left edge. */
+foreach (['line' => LineChart::class, 'bar' => BarChart::class] as $name => $class) {
+    $cut = 0;
+    foreach (["January\n2026", "the old town\nNorth\nx", "a\nb\nc\nd"] as $label) {
+        foreach ([2, 4, 9] as $n) {
+            foreach ([10, 14] as $size) {
+                $chart = (new $class(W, H))->setFontSize($size)->setSeries([['data' => range(1, $n)]])
+                    ->setCategoryLabels([$label, ...array_fill(0, $n - 1, 'b')])->setXAxisLabelAngle(45);
+                $cut += min(array_column(ink($chart), 0)) < 0;
+            }
+        }
+    }
+    echo "first name at 45, $name: $cut cut\n";
+}
+$left = fn(array $names) => plot(line()->setCategoryLabels($names)->setXAxisLabelAngle(45))[0];
+$long = "a very long name of a place that is far away\nb";
+echo 'a very long name at 45: ', $left([$long, 'a', 'b']) <= W / 3 ? 'plot kept' : 'plot lost', ', ',
+    $left(['a', 'b', $long]) < $left([$long, 'a', 'b']) ? 'less for the last one' : 'as much for the last one', "\n";
+
 echo "-- other rotated text\n";
 $arc = (new ArcDiagram(W, H))->setNodes([['label' => "Aa\nBb"], ['label' => 'c']])->setLinks([['from' => 0, 'to' => 1, 'value' => 1]]);
 echo 'arc: ', second($arc, 'Aa', 'Bb'), "\n";
@@ -160,6 +225,27 @@ foreach (['split' => ArcDiagram::ORIENT_SPLIT, 'down' => ArcDiagram::ORIENT_DOWN
 echo 'arc with letters below the line: ', clipped($three(ArcDiagram::ORIENT_SPLIT, "a_\na_\na_")->setFontSize(24), 4), "\n";
 preg_match_all('/<circle cx="\S+" cy="(\S+)"/', $three(ArcDiagram::ORIENT_DOWN)->renderSvg(), $nodes);
 echo 'arc down: last line ', anchor($three(ArcDiagram::ORIENT_DOWN), 'Bb')[1] < (float)$nodes[1][0] ? 'above' : 'below', " its node\n";
+/* A label above the first node slides along its own direction into the canvas, with room at the top. */
+$first = fn(string $label, float $size, string $title = '') => (new ArcDiagram(W, H))->setFontSize($size)->setOrientation(ArcDiagram::ORIENT_DOWN)->setTitle($title)
+    ->setNodes([['label' => $label], ['label' => 'c'], ['label' => 'd']])->setLinks([['from' => 0, 'to' => 1, 'value' => 1], ['from' => 1, 'to' => 2, 'value' => 1]]);
+foreach (["LA\n1", "New York\n2026", "a\nb\nc\nd"] as $label) {
+    foreach (['', 'Flights'] as $title) {
+        $wrong = [];
+        for ($size = 8; $size <= 16; $size++) {
+            $boxes = ink($first($label, $size, $title));
+            if (min(array_column($boxes, 0)) < 0) $wrong['left'] = 1;
+            if (min(array_column($boxes, 1)) < 0) $wrong['top'] = 1;
+        }
+        echo 'arc, first label', $title ? ' under a title' : '', ': ', $wrong ? 'clipped ' . implode(' and ', array_keys($wrong)) : 'inside', "\n";
+    }
+}
+$node = fn(ArcDiagram $chart) => preg_match('/<circle cx="(\S+)" cy="(\S+)"/', $chart->renderSvg(), $m) ? [(float)$m[1], (float)$m[2]] : [0, 0];
+$same = $node($first('Natural gas imports', 20)) === $node($first('L', 20));
+echo 'arc, one-line labels: ', $same && $node($first("L\nA", 20)) > $node($first('L', 20)) ? 'nodes stay' : 'nodes move', "\n";
+$from = fn(ArcDiagram $chart) => array_sum(anchor($chart, '2026')) - array_sum($node($chart));
+echo 'arc, a label that slides: ', abs($from($first("New York\n2026", 14)) - $from($first("N\n2026", 14))) <= 2 ? 'along its direction' : 'elsewhere', "\n";
+$high = $first(str_repeat("Natural gas\n", 14) . 'a', 20);
+echo 'arc, many lines: ', $node($high)[1] <= H / 2 + 10 ? 'arcs kept' : 'arcs lost', ', ', min(array_column(ink($first("Natural gas\nimports", 20)), 1)) >= 0 ? 'inside' : 'clipped', " at the top\n";
 /* A lone word is near the middle of the canvas, both of its lines together. */
 $lone = ink((new WordCloud(W, H))->setOrientation(WordCloud::ORIENT_HORIZONTAL)->setWords([['text' => "Ag\nAg", 'weight' => 1]]));
 $middle = ($lone[0][1] + $lone[1][3]) / 2;
@@ -217,12 +303,33 @@ longest label first or last: same plot
 45 degrees: same height, less height for six lines
 line break at the end: same height
 forty lines: plot kept
+undrawn labels at 0: same plot
+undrawn labels at 45: same plot
+undrawn labels at 90: same plot
+short chart, numbers: 0 worse
+short chart, right numbers: 0 worse
+short chart, title: 0 worse
+short chart, right title: 0 worse
+short chart, bar names: 0 worse
+short chart, task names: 0 worse, no room taken
+first name at 45, line: 0 cut
+first name at 45, bar: 0 cut
+a very long name at 45: plot kept, less for the last one
 -- other rotated text
 arc: right below
 arc split: inside
 arc down: inside
 arc with letters below the line: inside
 arc down: last line above its node
+arc, first label: inside
+arc, first label under a title: inside
+arc, first label: inside
+arc, first label under a title: inside
+arc, first label: inside
+arc, first label under a title: inside
+arc, one-line labels: nodes stay
+arc, a label that slides: along its direction
+arc, many lines: arcs kept, inside at the top
 lone word: centered
 cloud: right, inside
 overlapping words: 0

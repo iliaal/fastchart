@@ -59,6 +59,8 @@ typedef struct {
     const fastchart_value_range *y2;    /* right */
     const fastchart_value_range *x;     /* bottom */
     const fastchart_time_range *time;   /* bottom, for a time axis */
+    int n_categories;                   /* bottom, when not all labels are drawn */
+    int rows_height;                    /* left, for the names of a chart's rows */
 } fastchart_axis_ranges;
 
 static inline void fastchart_range_update(double value,

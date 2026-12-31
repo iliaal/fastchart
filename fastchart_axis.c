@@ -444,6 +444,15 @@ int fastchart_extra_lines_height(fastchart_target_t *t, const char *font,
     return lines * (two - one);
 }
 
+/* Horizontal labels are capped to about 10. Rotated ones are narrow enough to
+ * show up to about 30. setXLabelStride() multiplies on top of that. */
+static int x_category_stride(const fastchart_obj *chart, int n)
+{
+    int max_visible = chart->x_axis_label_angle == 0 ? 10 : 30;
+    int stride = n > max_visible + 2 ? (n + max_visible - 1) / max_visible : 1;
+    return chart->x_label_stride > 1 ? stride * (int)chart->x_label_stride : stride;
+}
+
 /* Defined with the time axis drawer below, whose ticks and labels it measures. */
 static int time_axis_margins(fastchart_target_t *t, const fastchart_obj *chart,
                              const char *font, double size, int label_h,
@@ -597,9 +606,10 @@ void fastchart_compute_layout_ex(fastchart_obj *chart, fastchart_target_t *t,
     }
 
     /* Lines after an X label's first run below it. A rotated label's last
-     * line is at the tick and the earlier ones are left of it. The caller
-     * doesn't say which category labels it draws. */
+     * line is at the tick and the earlier ones are left of it. */
     int more = 0;
+    int n_categories = ranges && ranges->n_categories > 0
+        ? ranges->n_categories : n_cat_x_labels;
     if (labels_drawn && has_x_axis && probe_ok && chart->x_axis_visible
         && (chart->tick_mode & FASTCHART_TICK_LABELS)) {
         if (ranges && (ranges->x || ranges->time)) {
@@ -608,11 +618,20 @@ void fastchart_compute_layout_ex(fastchart_obj *chart, fastchart_target_t *t,
                     t, axis_font, axis_size, ZSTR_VAL(chart->x_axis_label_format));
             }
         } else {
-            for (int i = 0; cat_x_labels && i < n_cat_x_labels; i++) {
+            int stride = x_category_stride(chart, n_categories);
+            for (int i = 0; cat_x_labels && i < n_categories && i < n_cat_x_labels; i += stride) {
                 if (!cat_x_labels[i]) continue;
                 int h = fastchart_extra_lines_height(t, axis_font, axis_size,
                                                      cat_x_labels[i]);
                 if (h > more) more = h;
+                if (h == 0 || chart->x_axis_label_angle != 45) continue;
+                /* It ends at its category's center and runs down to the left. */
+                double at = (i + 0.5) / n_categories;
+                double reach = 0.707 * (h + probe_h
+                    + fastchart_text_width(t, axis_font, axis_size, cat_x_labels[i])) + 2;
+                double before = (reach - at * (W - right)) / (1.0 - at);
+                if (before > W / 3) before = W / 3;
+                if (left < before) left = (int)before;
             }
         }
         if (more > H / 3) more = H / 3;
@@ -660,6 +679,7 @@ void fastchart_compute_layout_ex(fastchart_obj *chart, fastchart_target_t *t,
      * so when category labels are present we measure the widest
      * and use that instead of the probe. Matches the Y-axis logic
      * above for `cat_y_labels`. */
+    int for_lines = 0;
     if (labels_drawn && has_x_axis && probe_ok) {
         int label_w = time_label_w > tick_label_w ? time_label_w : tick_label_w;
         /* The widest-label scan only feeds the rotated (45/90) branches
@@ -697,14 +717,14 @@ void fastchart_compute_layout_ex(fastchart_obj *chart, fastchart_target_t *t,
             /* Rotated text ends at its anchor just below the axis and
              * extends down-left; the vertical span below the plot is
              * ≈ 0.707 * (label width + ascender). */
-            if (more > 0) {
-                int widest = label_w + more;
-                x_label_w = widest > probe_w ? widest : probe_w;
-            }
             needed = (int)(((double)x_label_w + probe_h) * 0.707)
                    + tick_mark_len + x_label_pad;
+            if (more > 0 && label_w + more > x_label_w) {
+                for_lines = (int)((label_w + more - x_label_w) * 0.707);
+            }
         } else {
-            needed = probe_h + more + tick_mark_len + x_label_pad;
+            needed = probe_h + tick_mark_len + x_label_pad;
+            for_lines = more;
         }
         /* The time axis draws them a text height below its tick marks. */
         if (labeled.time && chart->x_axis_label_angle != 0) needed += probe_h;
@@ -717,6 +737,38 @@ void fastchart_compute_layout_ex(fastchart_obj *chart, fastchart_target_t *t,
                                    NULL, &th, NULL, 0) == 0) {
             bottom += th + (int)(6 * dpi_scale + 0.5);
         }
+    }
+
+    /* Later lines only take height that the Y axis can spare. */
+    if (for_lines > 0) {
+        int rows = 0, row_h = probe_h;
+        if (labeled.y) rows = labeled.y->n_ticks;
+        if (labeled.y2 && labeled.y2->n_ticks > rows) rows = labeled.y2->n_ticks;
+        for (int i = 0; cat_y_labels && i < n_cat_y_labels; i++) {
+            if (!cat_y_labels[i]) continue;
+            int h = probe_h + fastchart_extra_lines_height(t, axis_font, axis_size,
+                                                           cat_y_labels[i]);
+            if (h > row_h) row_h = h;
+            rows = n_cat_y_labels;
+        }
+        int height = rows * row_h;
+        if (ranges && ranges->rows_height > height) height = ranges->rows_height;
+        int spare = H - top - bottom - height;
+        /* The Y-axis titles are centered on the plot, so they move up. Text
+         * drawn as paths can be a few percent longer than measured. */
+        const zend_string *titles[] = {
+            has_y_axis ? chart->y_axis_title : NULL,
+            has_y_axis && chart->secondary_y ? chart->y_axis_title2 : NULL,
+        };
+        for (int i = 0; i < 2; i++) {
+            if (!titles[i]) continue;
+            int title_len = fastchart_text_width(t, axis_font, axis_title_size,
+                                                 ZSTR_VAL(titles[i]));
+            int up = H + top - bottom - title_len - title_len / 16;
+            if (up < spare) spare = up;
+        }
+        if (for_lines > spare) for_lines = spare;
+        if (for_lines > 0) bottom += for_lines;
     }
 
     out_plot->x0 = left;
@@ -1969,7 +2021,6 @@ void fastchart_draw_x_axis_categorical(fastchart_target_t *t, fastchart_obj *cha
 
     double base = chart->font_size > 0 ? chart->font_size : FASTCHART_DEFAULT_FONT_SIZE;
     double size = fastchart_resolve_font_size(chart, FC_FONT_AXIS, base);
-    int angle = (int)chart->x_axis_label_angle;
     int label_color = chart->axis_label_color >= 0
         ? fastchart_target_color_rgb(t, (int)chart->axis_label_color)
         : pal->text;
@@ -1977,18 +2028,7 @@ void fastchart_draw_x_axis_categorical(fastchart_target_t *t, fastchart_obj *cha
     bool draw_labels = (chart->tick_mode & FASTCHART_TICK_LABELS) != 0;
     if (chart->thumbnail_mode) draw_labels = false;
 
-    /* Stride caps horizontal labels to ~10; rotated labels are
-     * narrow enough that we can show all of them up to ~30. The
-     * user's setXLabelStride() multiplies on top of the auto value,
-     * so passing 1 (default) doesn't fight the auto-density. */
-    int max_visible = (angle == 0) ? 10 : 30;
-    int stride = 1;
-    if (n_categories > max_visible + 2) {
-        stride = (n_categories + max_visible - 1) / max_visible;
-    }
-    if (chart->x_label_stride > 1) {
-        stride *= (int)chart->x_label_stride;
-    }
+    int stride = x_category_stride(chart, n_categories);
 
     /* Measure ascender height once at the chart's DPI so the label
      * top sits below plot.y1 + tick. The point-size * 1.2 heuristic
