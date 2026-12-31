@@ -152,7 +152,7 @@ function sankey(int $width, string $font, float $size, array $labels): SankeyCha
 
 echo "-- slanted labels: canvases where one is cut, or on a node, and an upright one is not\n";
 $all = implode(range('A', 'z'));
-$upright = font(__DIR__ . '/693_slanted_not.ttf', 0, 600, $all);
+$upright = font(__DIR__ . '/698_slanted_not.ttf', 0, 600, $all);
 foreach ([
     'to the right' => [0, 800, $all, 'Gas network'],
     'to the left' => [-300, 600, $all, 'Gas network'],
@@ -160,7 +160,7 @@ foreach ([
     'first line' => [0, 800, 'ks', "Gas network\nand storage"],
     'last line' => [0, 800, 'ks', "Gas storage\nand network"],
 ] as $name => [$from, $to, $leaning, $middle]) {
-    $font = font(__DIR__ . '/693_slanted_' . strtr($name, ' ', '_') . '.ttf', $from, $to, $leaning);
+    $font = font(__DIR__ . '/698_slanted_' . strtr($name, ' ', '_') . '.ttf', $from, $to, $leaning);
     $cut = $moved = 0;
     foreach ([10, 14] as $size) {
         for ($w = 38 * $size; $w <= 900; $w += 2) {
@@ -173,7 +173,7 @@ foreach ([
     echo "$name: $cut, $moved\n";
 }
 /* On these canvases all labels fit, though only their slant is close to the next node. */
-$font = font(__DIR__ . '/693_slanted_tight.ttf', 0, 800, $all);
+$font = font(__DIR__ . '/698_slanted_tight.ttf', 0, 800, $all);
 foreach ([
     [530, 10, ['Natural gas imports', 'Gas network', 'Industry']],
     [532, 10, ['Natural gas imports', 'Gas network', 'Industry']],
@@ -189,13 +189,13 @@ foreach ([
     [542, 10, 1100, ['Gas', 'Gas network', 'Residential customers']],
     [616, 18, 1500, ['Gas', 'Gas network', 'Industry']],
 ] as [$width, $size, $lean, $labels]) {
-    $font = font(__DIR__ . "/693_slanted_$lean.ttf", 0, $lean, $all);
+    $font = font(__DIR__ . "/698_slanted_$lean.ttf", 0, $lean, $all);
     echo "$width wide: ", str_contains(wrong(sankey($width, $font, $size, $labels), 1.5), 'cut') ? 'cut' : 'not cut', "\n";
 }
 ?>
 --CLEAN--
 <?php
-foreach (glob(__DIR__ . '/693_slanted_*.ttf') as $file) @unlink($file);
+foreach (glob(__DIR__ . '/698_slanted_*.ttf') as $file) @unlink($file);
 ?>
 --EXPECT--
 -- from short canvases to high ones
