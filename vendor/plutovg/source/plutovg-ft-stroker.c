@@ -258,6 +258,9 @@ static PVG_FT_Error ft_stroke_border_grow(PVG_FT_StrokeBorder border,
             error = -3;  // PVG_FT_THROW( Out_Of_Memory );
             goto Exit;
         }
+        /* LOCAL-PATCH (fastchart): the old block is gone, so keep the new
+         * one even when the tags allocation below fails. */
+        border->points = new_pts;
 
         new_tags = (PVG_FT_Byte*)realloc(border->tags,
                                          cur_max * sizeof(PVG_FT_Byte));
@@ -267,7 +270,6 @@ static PVG_FT_Error ft_stroke_border_grow(PVG_FT_StrokeBorder border,
         }
 
         border->max_points = cur_max;
-        border->points = new_pts;
         border->tags = new_tags;
     }
 

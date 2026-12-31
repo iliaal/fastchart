@@ -50,6 +50,31 @@ foreach (['ORIENT_UP', 'ORIENT_DOWN', 'ORIENT_SPLIT'] as $name) {
     echo "$name: ", (strlen($s) > 100 ? "ok" : "bad"), "\n";
 }
 
+/* Each label runs away from the baseline: it ends at its node below the
+ * arcs, and starts there above them. */
+foreach (['ORIENT_UP', 'ORIENT_DOWN'] as $name) {
+    $s = (new FastChart\ArcDiagram(400, 200))
+        ->setNodes([['label' => 'A'], ['label' => 'B']])
+        ->setLinks([['from' => 0, 'to' => 1, 'value' => 1]])
+        ->setOrientation(constant("FastChart\\ArcDiagram::$name"))
+        ->setSvgTextMode(FastChart\Chart::SVG_TEXT_NATIVE)
+        ->renderSvg();
+    echo "{$name}_labels_end_anchored: ",
+        substr_count($s, 'text-anchor="end"'), "\n";
+}
+
+/* Long ORIENT_DOWN labels stay on the canvas: nothing reaches the top row or
+ * the right column. */
+$im = imagecreatefromstring((new FastChart\ArcDiagram(640, 320))
+    ->setNodes([['label' => 'Alpha team'], ['label' => 'Beta department']])
+    ->setLinks([['from' => 0, 'to' => 1, 'value' => 1]])
+    ->setOrientation(FastChart\ArcDiagram::ORIENT_DOWN)
+    ->renderPng());
+$edge = [];
+for ($x = 0; $x < 640; $x++) $edge[imagecolorat($im, $x, 0)] = true;
+for ($y = 0; $y < 320; $y++) $edge[imagecolorat($im, 639, $y)] = true;
+echo "down_labels_on_canvas: ", (count($edge) === 1 ? "yes" : "no"), "\n";
+
 /* Self-loop and out-of-range links silently dropped, keeper survives. */
 $svg2 = (new FastChart\ArcDiagram(400, 200))
     ->setNodes([['label' => 'A'], ['label' => 'B']])
@@ -87,6 +112,9 @@ orient_distinct: yes
 ORIENT_UP: ok
 ORIENT_DOWN: ok
 ORIENT_SPLIT: ok
+ORIENT_UP_labels_end_anchored: 2
+ORIENT_DOWN_labels_end_anchored: 0
+down_labels_on_canvas: yes
 bad_links_dropped: yes
 empty: threw
 png_ok: yes

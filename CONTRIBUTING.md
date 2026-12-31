@@ -130,11 +130,9 @@ Before filing, try to reproduce against the latest `master` branch.
   `| Author: ` line. New files credit yourself there too.
 - Class registration goes through `fastchart_arginfo.h`, generated
   from `fastchart.stub.php` by `~/php-src/build/gen_stub.php`. **Do
-  not hand-edit `fastchart_arginfo.h`.** Run `/php-stub-regen` after
-  any stub change.
+  not hand-edit `fastchart_arginfo.h`.** Regenerate it after any stub change.
 - Memory: use PHP's `emalloc` / `efree` at the Zend boundary.
-  `efree(NULL)` is undefined behavior in Zend; keep the `fc_efree_opt`
-  null-guard wrapper rather than removing it as "dead code".
+  Keep the `fc_efree_opt` null guard: not every `efree` variant accepts NULL.
 - Per-class state lives on the chart's typed C struct
   (`fastchart_<name>_obj`), not the generic `fastchart_obj`. Setters
   parse user input into typed C arrays at setter time, so rendering
@@ -142,12 +140,9 @@ Before filing, try to reproduce against the latest `master` branch.
 
 ### Release workflow
 
-For maintainers cutting a new version: run `/release-ext` (or the
-`/release` shim). It reads `.release-config`, runs the build matrix
-(PHP 8.1 through 8.6), tags bare semver, drives the changelog
-date-stamping. CHANGELOG follows Keep-a-Changelog; the
-`PHP_FASTCHART_VERSION` literal in `php_fastchart.h` always holds
-the next-to-tag version (no `-dev` suffix).
+Maintainers cut releases. `.release-config` holds the build settings, tags are bare
+semver, and `PHP_FASTCHART_VERSION` in `php_fastchart.h` holds the last released
+version between releases.
 
 ### License
 

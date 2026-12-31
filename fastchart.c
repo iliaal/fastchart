@@ -698,15 +698,35 @@ static int fastchart_array_count_or_throw(HashTable *ht, uint32_t max,
     return (int)n;
 }
 
+/* Slice input is a label => value map or a list of dicts. The first array
+ * or number decides, so that a null or other value before it is skipped
+ * like anywhere else. */
+static bool fastchart_pie_is_scalar_map(HashTable *ht)
+{
+    zval *entry;
+    ZEND_HASH_FOREACH_VAL(ht, entry) {
+        ZVAL_DEREF(entry);
+        if (Z_TYPE_P(entry) == IS_ARRAY) return false;
+        if (Z_TYPE_P(entry) == IS_LONG || Z_TYPE_P(entry) == IS_DOUBLE) break;
+    } ZEND_HASH_FOREACH_END();
+    return true;
+}
+
+/* First entry that is not null: its shape tells a list of series from a
+ * single series. */
+static zval *fastchart_first_non_null(HashTable *ht)
+{
+    zval *entry;
+    ZEND_HASH_FOREACH_VAL(ht, entry) {
+        ZVAL_DEREF(entry);  /* tolerate foreach-by-ref buckets */
+        if (Z_TYPE_P(entry) != IS_NULL) return entry;
+    } ZEND_HASH_FOREACH_END();
+    return NULL;
+}
+
 static int fastchart_validate_pie_total(HashTable *ht, const char *method)
 {
-    bool scalar = true;
-    zval *first;
-    ZEND_HASH_FOREACH_VAL(ht, first) {
-        if (first) ZVAL_DEREF(first);
-        scalar = Z_TYPE_P(first) == IS_LONG || Z_TYPE_P(first) == IS_DOUBLE;
-        break;
-    } ZEND_HASH_FOREACH_END();
+    bool scalar = fastchart_pie_is_scalar_map(ht);
 
     double total = 0.0;
     zval *entry;
@@ -994,16 +1014,10 @@ static int fastchart_collect_series_into(zval *arr, fastchart_series_t *out,
     if (n == 0) return 0;
 
     /* Multi-series detection: FIRST element (in hash order; index 0
-     * may not exist after unset/array_filter) is an array with a
-     * 'data' key. Single-series fallback: the input is itself the
+     * may not exist after unset/array_filter; nulls are passed over) is an
+     * array with a 'data' key. Single-series fallback: the input is itself the
      * values. */
-    zval *first = NULL;
-    zval *scan;
-    ZEND_HASH_FOREACH_VAL(ht, scan) {
-        first = scan;
-        break;
-    } ZEND_HASH_FOREACH_END();
-    if (first) ZVAL_DEREF(first);  /* tolerate foreach-by-ref buckets */
+    zval *first = fastchart_first_non_null(ht);
     bool is_multi = false;
     if (first && Z_TYPE_P(first) == IS_ARRAY) {
         zval *dk = zend_hash_str_find(Z_ARRVAL_P(first), "data", sizeof("data") - 1);
@@ -4303,17 +4317,9 @@ ZEND_METHOD(FastChart_ScatterChart, setPoints)
     HashTable *ht = Z_ARRVAL_P(data_zv);
     int n_input = (int)zend_hash_num_elements(ht);
 
-    /* Detect multi-series: first element (in hash order; index 0 may
-     * not exist after unset/array_filter) is dict with 'data' key. */
-    zval *first = NULL;
-    {
-        zval *scan;
-        ZEND_HASH_FOREACH_VAL(ht, scan) {
-            first = scan;
-            break;
-        } ZEND_HASH_FOREACH_END();
-    }
-    if (first) ZVAL_DEREF(first);  /* tolerate foreach-by-ref buckets */
+    /* Detect multi-series: first non-null element (in hash order; index 0
+     * may not exist after unset/array_filter) is dict with 'data' key. */
+    zval *first = fastchart_first_non_null(ht);
     bool is_multi = false;
     if (first && Z_TYPE_P(first) == IS_ARRAY) {
         zval *dk = zend_hash_str_find(Z_ARRVAL_P(first), "data", sizeof("data") - 1);
@@ -4679,27 +4685,35 @@ ZEND_METHOD(FastChart_Chart, setWebpMode)
  * instruction opening at s[*pos] == '<', so a commented <use> or a
  * "data:image/" example in a comment is not over-blocked. Only skips
  * when the terminator is present; an unterminated opener falls through
- * and keeps scanning. */
-static bool fastchart_svg_skip_ignored(const char *s, size_t n, size_t *pos)
+ * and keeps scanning.
+ *
+ * *unterminated records the terminators a search did not find. Callers
+ * only move forward, so none can appear later, and searching again for
+ * every opener would be quadratic. */
+static bool fastchart_svg_skip_ignored(const char *s, size_t n, size_t *pos,
+                                       unsigned *unterminated)
 {
     size_t p = *pos + 1;
     const char *end = NULL;
     size_t end_len = 0;
+    unsigned kind = 0;
     if (p + 3 <= n && s[p] == '!' && s[p + 1] == '-' && s[p + 2] == '-') {
-        end = "-->"; end_len = 3; p += 3;
+        end = "-->"; end_len = 3; p += 3; kind = 1u;
     } else if (p + 8 <= n && memcmp(s + p, "![CDATA[", 8) == 0) {
-        end = "]]>"; end_len = 3; p += 8;
+        end = "]]>"; end_len = 3; p += 8; kind = 2u;
     } else if (p < n && s[p] == '?') {
-        end = "?>"; end_len = 2; p += 1;
+        end = "?>"; end_len = 2; p += 1; kind = 4u;
     } else {
         return false;
     }
+    if (*unterminated & kind) return false;
     for (size_t k = p; k + end_len <= n; k++) {
         if (memcmp(s + k, end, end_len) == 0) {
             *pos = k + end_len;
             return true;
         }
     }
+    *unterminated |= kind;
     return false;
 }
 
@@ -4709,11 +4723,12 @@ static int fastchart_svg_has_data_image(const char *s, size_t n)
 {
     static const char needle[] = "data:image/";
     static const size_t nlen = sizeof(needle) - 1;
+    unsigned unterminated = 0;
     if (n < nlen) return 0;
     for (size_t i = 0; i + nlen <= n; i++) {
         /* i-- after a skip: the for-step would otherwise jump over a
          * tag abutting the terminator ("--><use"), evading the block. */
-        if (s[i] == '<' && fastchart_svg_skip_ignored(s, n, &i)) {
+        if (s[i] == '<' && fastchart_svg_skip_ignored(s, n, &i, &unterminated)) {
             i--; continue;
         }
         size_t j = 0;
@@ -4735,12 +4750,13 @@ static int fastchart_svg_has_data_image(const char *s, size_t n)
 static int fastchart_svg_has_use_element(const char *s, size_t n)
 {
     static const size_t nlen = 4;  /* "<use" */
+    unsigned unterminated = 0;
     if (n < nlen) return 0;
     for (size_t i = 0; i + nlen <= n; i++) {
         if (s[i] != '<') continue;
         /* i-- after a skip: the for-step would otherwise jump over a
          * tag abutting the terminator ("--><use"), evading the block. */
-        if (fastchart_svg_skip_ignored(s, n, &i)) {
+        if (fastchart_svg_skip_ignored(s, n, &i, &unterminated)) {
             i--; continue;
         }
         size_t j = i + 1;
@@ -6079,23 +6095,7 @@ static void fastchart_parse_pie_slices(HashTable *ht,
     double total = 0.0;
     int slot = 0;
 
-    int shape_assoc = 1;
-    {
-        zend_string *k;
-        zend_ulong h;
-        zval *v;
-        ZEND_HASH_FOREACH_KEY_VAL(ht, h, k, v) {
-            if (v) ZVAL_DEREF(v);
-            (void)h;
-			(void)k;
-			if (Z_TYPE_P(v) != IS_LONG && Z_TYPE_P(v) != IS_DOUBLE) {
-				shape_assoc = 0;
-            }
-            break;
-        } ZEND_HASH_FOREACH_END();
-    }
-
-    if (shape_assoc) {
+    if (fastchart_pie_is_scalar_map(ht)) {
         zend_string *k;
         zend_ulong h;
         zval *v;
@@ -7429,6 +7429,8 @@ static int fastchart_atomic_unlink_same(int dir_fd, zend_string *name,
 static int fastchart_atomic_check_pinned_parent(
 		fastchart_atomic_file_t *file)
 {
+	/* Nothing to enforce, and /proc may be absent (chroot). */
+	if (!PG(open_basedir) || !*PG(open_basedir)) return 0;
 #if defined(__linux__) || defined(__APPLE__)
 	char resolved[MAXPATHLEN];
 	size_t length;
@@ -7454,14 +7456,14 @@ static int fastchart_atomic_check_pinned_parent(
 	memcpy(resolved + length, ZSTR_VAL(file->final_name),
 		basename_length + 1);
 	if (php_check_open_basedir(resolved)) return -1;
+	return 0;
 #else
 	/* No pinned-fd introspection here: without a resolved parent path
 	 * there is nothing to check against open_basedir, so fail closed
-	 * while a restriction is active. Without one, nothing to enforce. */
-	if (PG(open_basedir) && *PG(open_basedir)) return -1;
+	 * while a restriction is active. */
 	(void)file;
+	return -1;
 #endif
-	return 0;
 }
 #endif
 
@@ -7750,8 +7752,8 @@ static void fastchart_mark_renameat2_unsupported(zend_stat_t *st)
 #endif
 
 #if defined(__linux__)
-static int fastchart_atomic_install_fd(int source_fd, int dir_fd,
-		const char *name)
+static int fastchart_atomic_install_fd(int source_fd, const char *source_name,
+		int dir_fd, const char *name)
 {
 #ifdef AT_EMPTY_PATH
 	if (linkat(source_fd, "", dir_fd, name, AT_EMPTY_PATH) == 0) {
@@ -7765,7 +7767,13 @@ static int fastchart_atomic_install_fd(int source_fd, int dir_fd,
 		errno = ENAMETOOLONG;
 		return -1;
 	}
-	return linkat(AT_FDCWD, fd_path, dir_fd, name, AT_SYMLINK_FOLLOW);
+	int rc = linkat(AT_FDCWD, fd_path, dir_fd, name, AT_SYMLINK_FOLLOW);
+	if (rc != 0 && errno == ENOENT) {
+		/* No /proc: link the temporary by name, as on other POSIX systems.
+		 * The callers' identity check rejects a substituted entry. */
+		rc = linkat(dir_fd, source_name, dir_fd, name, 0);
+	}
+	return rc;
 }
 #endif
 
@@ -8288,7 +8296,8 @@ int fastchart_atomic_file_commit(fastchart_atomic_file_t *file,
 	if (stage_install) {
 		install_name = strpprintf(0, "%s.commit",
 			ZSTR_VAL(file->tmp_name));
-		if (fastchart_atomic_install_fd(pinned_temp_fd, file->dir_fd,
+		if (fastchart_atomic_install_fd(pinned_temp_fd,
+				ZSTR_VAL(file->tmp_name), file->dir_fd,
 				ZSTR_VAL(install_name)) != 0) {
 			zend_throw_error(NULL, "%s could not secure finalization for %s",
 				file->where, p);
@@ -8415,7 +8424,8 @@ int fastchart_atomic_file_commit(fastchart_atomic_file_t *file,
 			} else {
 #ifdef __linux__
 				install_rc = fastchart_atomic_install_fd(pinned_temp_fd,
-					file->dir_fd, ZSTR_VAL(file->final_name));
+					ZSTR_VAL(file->tmp_name), file->dir_fd,
+					ZSTR_VAL(file->final_name));
 #else
 				/* POSIX has no portable fd-to-name link operation. The
 				 * no-clobber link plus the identity check below preserves
@@ -8631,7 +8641,8 @@ failed:
 		}
 		zend_string_release(backup_name);
 	}
-	if (install_staged) zend_string_release(install_name);
+	/* Named but not staged when the staging link itself failed. */
+	if (install_name != file->tmp_name) zend_string_release(install_name);
 	fastchart_atomic_file_release_location(file);
 	zend_string_release(file->tmp_path);
 	file->tmp_path = NULL;
@@ -9096,15 +9107,7 @@ ZEND_METHOD(FastChart_RadarChart, setSeries)
 
     HashTable *ht = Z_ARRVAL_P(arr);
 
-    zval *first = NULL;
-    {
-        zval *scan;
-        ZEND_HASH_FOREACH_VAL(ht, scan) {
-            first = scan;
-            break;
-        } ZEND_HASH_FOREACH_END();
-    }
-    if (first) ZVAL_DEREF(first);  /* tolerate foreach-by-ref buckets */
+    zval *first = fastchart_first_non_null(ht);
     bool is_multi = false;
     if (first && Z_TYPE_P(first) == IS_ARRAY) {
         zval *d = zend_hash_str_find(Z_ARRVAL_P(first), "data", sizeof("data") - 1);
@@ -9220,15 +9223,7 @@ ZEND_METHOD(FastChart_PolarChart, setSeries)
 
     HashTable *ht = Z_ARRVAL_P(arr);
 
-    zval *first = NULL;
-    {
-        zval *scan;
-        ZEND_HASH_FOREACH_VAL(ht, scan) {
-            first = scan;
-            break;
-        } ZEND_HASH_FOREACH_END();
-    }
-    if (first) ZVAL_DEREF(first);  /* tolerate foreach-by-ref buckets */
+    zval *first = fastchart_first_non_null(ht);
     bool is_multi = false;
     if (first && Z_TYPE_P(first) == IS_ARRAY) {
         zval *d = zend_hash_str_find(Z_ARRVAL_P(first), "data", sizeof("data") - 1);
@@ -10010,6 +10005,11 @@ static void stock_scaled_rolling_close_stats(
 	efree(incoming);
 }
 
+/* A rolling sum of squares that has fallen this far below its peak since the
+ * last full pass has lost the small terms to rounding, down to zero after a
+ * large outlier leaves the window: sum the window again. */
+#define STOCK_SUM_SQ_DROP (1.0 / 1024.0)
+
 static void stock_mixed_rolling_close_stats(
 		const fastchart_candle *candles, int n, int period,
 		double *means, double *stddevs)
@@ -10022,6 +10022,7 @@ static void stock_mixed_rolling_close_stats(
 	double center = 0.0;
 	double sum = 0.0;
 	double sum_sq = 0.0;
+	double peak_sq = 0.0;
 	double inv_period = 1.0 / (double)period;
 	int i = period - 1;
 	while (i < n) {
@@ -10046,6 +10047,7 @@ static void stock_mixed_rolling_close_stats(
 				sum += delta;
 				sum_sq += delta * delta;
 			}
+			peak_sq = sum_sq;
 		} else if (running) {
 			double removed = candles[i - period].close - center;
 			double added = candles[i].close - center;
@@ -10060,9 +10062,10 @@ static void stock_mixed_rolling_close_stats(
 				double second_moment = sum_sq * inv_period;
 				double variance = second_moment
 					- mean_delta * mean_delta;
-				if (sum_sq > 0.0
+				if ((sum_sq > 0.0
 						&& variance <= 64.0 * DBL_EPSILON
-							* second_moment) {
+							* second_moment)
+						|| sum_sq < peak_sq * STOCK_SUM_SQ_DROP) {
 					center = candles[i - period + 1].close;
 					sum = 0.0;
 					sum_sq = 0.0;
@@ -10074,6 +10077,9 @@ static void stock_mixed_rolling_close_stats(
 					mean_delta = sum * inv_period;
 					variance = sum_sq * inv_period
 						- mean_delta * mean_delta;
+					peak_sq = sum_sq;
+				} else if (sum_sq > peak_sq) {
+					peak_sq = sum_sq;
 				}
 				if (isfinite(variance)) {
 					if (means) means[i] = center + mean_delta;
@@ -10158,6 +10164,7 @@ static void stock_mixed_rolling_close_stats(
 			sum = (double)period * mean_delta;
 			sum_sq = (double)period
 				* (variance + mean_delta * mean_delta);
+			peak_sq = sum_sq;
 			running = isfinite(sum) && isfinite(sum_sq);
 		}
 		efree(segment_means);
@@ -10194,6 +10201,7 @@ static void stock_rolling_close_stats(const fastchart_stock_obj *self,
 		sum += delta;
 		sum_sq += delta * delta;
 	}
+	double peak_sq = sum_sq;
 	for (int i = period - 1; i < n; i++) {
 		if (i >= period) {
 			double removed = candles[i - period].close - local_center;
@@ -10204,8 +10212,9 @@ static void stock_rolling_close_stats(const fastchart_stock_obj *self,
 		double mean_delta = sum * inv_period;
 		double second_moment = sum_sq * inv_period;
 		double variance = second_moment - mean_delta * mean_delta;
-		if (UNEXPECTED(sum_sq > 0.0
-				&& variance <= 64.0 * DBL_EPSILON * second_moment)) {
+		if (UNEXPECTED((sum_sq > 0.0
+				&& variance <= 64.0 * DBL_EPSILON * second_moment)
+				|| sum_sq < peak_sq * STOCK_SUM_SQ_DROP)) {
 			local_center = candles[i - period + 1].close;
 			sum = 0.0;
 			sum_sq = 0.0;
@@ -10217,6 +10226,9 @@ static void stock_rolling_close_stats(const fastchart_stock_obj *self,
 			mean_delta = sum * inv_period;
 			variance = sum_sq * inv_period
 				- mean_delta * mean_delta;
+			peak_sq = sum_sq;
+		} else if (sum_sq > peak_sq) {
+			peak_sq = sum_sq;
 		}
 		if (means) {
 			means[i] = local_center + mean_delta;
@@ -11186,13 +11198,17 @@ ZEND_METHOD(FastChart_StockChart, addCCI)
     double *out = emalloc((size_t)n * sizeof(double));
     for (int i = 0; i < n; i++) out[i] = NAN;
     for (int i = p - 1; i < n; i++) {
+        /* Average offsets from the window's first price: identical prices
+         * then give exact zeros, where a rounded mean leaves noise that
+         * gets divided by noise. */
+        double base = tp[i - p + 1];
         double sum = 0;
-        for (int j = i - p + 1; j <= i; j++) sum += tp[j];
+        for (int j = i - p + 1; j <= i; j++) sum += tp[j] - base;
         double sma = sum / (double)p;
         double mad = 0;
-        for (int j = i - p + 1; j <= i; j++) mad += fabs(tp[j] - sma);
+        for (int j = i - p + 1; j <= i; j++) mad += fabs(tp[j] - base - sma);
         mad /= (double)p;
-        out[i] = mad > 0.0 ? (tp[i] - sma) / (0.015 * mad) : 0.0;
+        out[i] = mad > 0.0 ? (tp[i] - base - sma) / (0.015 * mad) : 0.0;
     }
     efree(tp);
 

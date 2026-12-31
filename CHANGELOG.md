@@ -15,9 +15,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Rendering a stroke to PNG, JPEG or WebP no longer releases a buffer twice
+  when the system runs out of memory while the stroke's outline grows.
+- `Chart::svgToPng()`, `svgToJpeg()` and `svgToWebp()` no longer take quadratic
+  time on input with many unterminated comment, CDATA or processing instruction
+  openers.
+- A `null` first entry no longer changes how data is read:
+  `PieChart::setSlices()` and `setRings()` keep the later slices, and
+  `setSeries()` or `setPoints()` on series, scatter, radar and polar charts keep
+  the later series.
 - `setXAxisLabelAngle()` rotates the category labels of `ParetoChart`,
   `ViolinPlot` and `MarimekkoChart`, which ignored it. The plot makes room for
   them but keeps a quarter of its width and height, so very long ones are cut.
+- `StockChart::addCCI()` draws 0 for a flat window whose price has no exact
+  binary form, such as 0.1, instead of about -66.7.
+- `StockChart::addStdDev()` and `addBollingerBands()` no longer report 0 or a
+  wrong deviation for windows that follow a very large close which has left the
+  window.
+- `renderToFile()` no longer leaks the staging file name when the final link
+  over an existing destination fails.
+- On Linux without `/proc`, as in some chroots, `renderToFile()` no longer
+  fails with "parent directory is outside open_basedir" when `open_basedir` is
+  not set.
+- A non-stacked `AreaChart` with smooth or step interpolation leaves gaps at
+  missing values, as linear interpolation does.
+- `ArcDiagram` with `ORIENT_DOWN` draws node labels away from the baseline and
+  makes room for them above it and on the right.
 
 ## [1.9.4] - 2026-12-30
 

@@ -78,6 +78,19 @@ foreach ([FastChart\Chart::INTERP_SMOOTH, FastChart\Chart::INTERP_STEP_AFTER,
 }
 echo "single_category_no_throw: ", $one_ok ? "yes" : "no", "\n";
 
+/* Gaps split a curved non-stacked area like a straight one: the fill and
+ * the 2px stroke never drop to the baseline, neither at a null nor past the
+ * end of a shorter series. */
+$gaps = [['data' => [3, 3, null, 3, 3]], ['data' => [3, 3]]];
+foreach (['SMOOTH', 'STEP_AFTER', 'STEP_BEFORE'] as $mode) {
+    $svg = (new FastChart\AreaChart(400, 260))->setSeries($gaps)->setStacked(false)
+        ->setLineInterpolation(constant("FastChart\\Chart::INTERP_$mode"))
+        ->renderSvg();
+    preg_match_all('/<line x1="[-0-9.]+" y1="([-0-9.]+)" x2="[-0-9.]+" y2="([-0-9.]+)"[^>]*stroke-width="2"/', $svg, $m);
+    echo "gaps_$mode: polygons=", substr_count($svg, '<polygon'),
+        " stroke_rows=", count(array_unique(array_merge($m[1], $m[2]))), "\n";
+}
+
 echo "ok\n";
 ?>
 --EXPECT--
@@ -91,4 +104,7 @@ stacked_smooth_valid: yes
 stacked_smooth_polys_2: yes
 stacked_smooth_differs: yes
 single_category_no_throw: yes
+gaps_SMOOTH: polygons=3 stroke_rows=1
+gaps_STEP_AFTER: polygons=3 stroke_rows=1
+gaps_STEP_BEFORE: polygons=3 stroke_rows=1
 ok
