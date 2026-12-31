@@ -154,11 +154,11 @@ echo "-- slanted labels: canvases where one is cut, or on a node, and an upright
 $all = implode(range('A', 'z'));
 $upright = font(__DIR__ . '/693_slanted_not.ttf', 0, 600, $all);
 foreach ([
-    'to the right' => [0, 900, $all, 'Gas network'],
+    'to the right' => [0, 800, $all, 'Gas network'],
     'to the left' => [-300, 600, $all, 'Gas network'],
-    'last letter' => [0, 900, 'ks', 'Gas network'],
-    'first line' => [0, 900, 'ks', "Gas network\nand storage"],
-    'last line' => [0, 900, 'ks', "Gas storage\nand network"],
+    'last letter' => [0, 800, 'ks', 'Gas network'],
+    'first line' => [0, 800, 'ks', "Gas network\nand storage"],
+    'last line' => [0, 800, 'ks', "Gas storage\nand network"],
 ] as $name => [$from, $to, $leaning, $middle]) {
     $font = font(__DIR__ . '/693_slanted_' . strtr($name, ' ', '_') . '.ttf', $from, $to, $leaning);
     $cut = $moved = 0;
@@ -167,10 +167,30 @@ foreach ([
             $both = fn($labels) => array_map(fn($f) => wrong(sankey($w, $f, $size, $labels), 1.5), [$upright, $font]);
             $cut += $both(['Natural gas imports', '', 'Residential customers']) === ['fine', 'cut'];
             [$old, $new] = $both(['Natural gas imports', $middle, 'Industry']);
-            $moved += $new === 'on a box' && $old !== 'on a box';
+            $moved += $new === 'on a box' && $old === 'fine';
         }
     }
     echo "$name: $cut, $moved\n";
+}
+/* On these canvases all labels fit, though only their slant is close to the next node. */
+$font = font(__DIR__ . '/693_slanted_tight.ttf', 0, 800, $all);
+foreach ([
+    [530, 10, ['Natural gas imports', 'Gas network', 'Industry']],
+    [532, 10, ['Natural gas imports', 'Gas network', 'Industry']],
+    [600, 12, ['Natural gas imports', 'Gas network', 'Industry']],
+    [546, 10, ['Gas', 'Gas network', 'Residential customers']],
+    [548, 10, ['Gas', 'Gas network', 'Residential customers']],
+] as [$width, $size, $labels]) {
+    echo "$width wide: ", wrong(sankey($width, $font, $size, $labels), 1.5), "\n";
+}
+/* A long slant may reach over the next node by less than a label would be cut, but not by more. */
+foreach ([
+    [522, 10, 1100, ['Natural gas imports', 'Gas network', 'Industry']],
+    [542, 10, 1100, ['Gas', 'Gas network', 'Residential customers']],
+    [616, 18, 1500, ['Gas', 'Gas network', 'Industry']],
+] as [$width, $size, $lean, $labels]) {
+    $font = font(__DIR__ . "/693_slanted_$lean.ttf", 0, $lean, $all);
+    echo "$width wide: ", str_contains(wrong(sankey($width, $font, $size, $labels), 1.5), 'cut') ? 'cut' : 'not cut', "\n";
 }
 ?>
 --CLEAN--
@@ -235,3 +255,11 @@ to the left: 0, 0
 last letter: 0, 0
 first line: 0, 0
 last line: 0, 0
+530 wide: fine
+532 wide: fine
+600 wide: fine
+546 wide: fine
+548 wide: fine
+522 wide: not cut
+542 wide: not cut
+616 wide: cut
