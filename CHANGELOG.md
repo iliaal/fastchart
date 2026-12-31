@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Chart::svgToPng()`, `svgToJpeg()` and `svgToWebp()` no longer take quadratic
   time on input with many unterminated comment, CDATA or processing instruction
   openers.
+- A `null` first entry no longer changes how data is read:
+  `PieChart::setSlices()` and `setRings()` keep the later slices, and
+  `setSeries()` or `setPoints()` on series, scatter, radar and polar charts keep
+  the later series.
 
 ## [1.9.4] - 2026-12-30
 

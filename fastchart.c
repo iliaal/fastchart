@@ -698,15 +698,35 @@ static int fastchart_array_count_or_throw(HashTable *ht, uint32_t max,
     return (int)n;
 }
 
+/* Slice input is a label => value map or a list of dicts. The first array
+ * or number decides, so that a null or other value before it is skipped
+ * like anywhere else. */
+static bool fastchart_pie_is_scalar_map(HashTable *ht)
+{
+    zval *entry;
+    ZEND_HASH_FOREACH_VAL(ht, entry) {
+        ZVAL_DEREF(entry);
+        if (Z_TYPE_P(entry) == IS_ARRAY) return false;
+        if (Z_TYPE_P(entry) == IS_LONG || Z_TYPE_P(entry) == IS_DOUBLE) break;
+    } ZEND_HASH_FOREACH_END();
+    return true;
+}
+
+/* First entry that is not null: its shape tells a list of series from a
+ * single series. */
+static zval *fastchart_first_non_null(HashTable *ht)
+{
+    zval *entry;
+    ZEND_HASH_FOREACH_VAL(ht, entry) {
+        ZVAL_DEREF(entry);  /* tolerate foreach-by-ref buckets */
+        if (Z_TYPE_P(entry) != IS_NULL) return entry;
+    } ZEND_HASH_FOREACH_END();
+    return NULL;
+}
+
 static int fastchart_validate_pie_total(HashTable *ht, const char *method)
 {
-    bool scalar = true;
-    zval *first;
-    ZEND_HASH_FOREACH_VAL(ht, first) {
-        if (first) ZVAL_DEREF(first);
-        scalar = Z_TYPE_P(first) == IS_LONG || Z_TYPE_P(first) == IS_DOUBLE;
-        break;
-    } ZEND_HASH_FOREACH_END();
+    bool scalar = fastchart_pie_is_scalar_map(ht);
 
     double total = 0.0;
     zval *entry;
@@ -994,16 +1014,10 @@ static int fastchart_collect_series_into(zval *arr, fastchart_series_t *out,
     if (n == 0) return 0;
 
     /* Multi-series detection: FIRST element (in hash order; index 0
-     * may not exist after unset/array_filter) is an array with a
-     * 'data' key. Single-series fallback: the input is itself the
+     * may not exist after unset/array_filter; nulls are passed over) is an
+     * array with a 'data' key. Single-series fallback: the input is itself the
      * values. */
-    zval *first = NULL;
-    zval *scan;
-    ZEND_HASH_FOREACH_VAL(ht, scan) {
-        first = scan;
-        break;
-    } ZEND_HASH_FOREACH_END();
-    if (first) ZVAL_DEREF(first);  /* tolerate foreach-by-ref buckets */
+    zval *first = fastchart_first_non_null(ht);
     bool is_multi = false;
     if (first && Z_TYPE_P(first) == IS_ARRAY) {
         zval *dk = zend_hash_str_find(Z_ARRVAL_P(first), "data", sizeof("data") - 1);
@@ -4303,17 +4317,9 @@ ZEND_METHOD(FastChart_ScatterChart, setPoints)
     HashTable *ht = Z_ARRVAL_P(data_zv);
     int n_input = (int)zend_hash_num_elements(ht);
 
-    /* Detect multi-series: first element (in hash order; index 0 may
-     * not exist after unset/array_filter) is dict with 'data' key. */
-    zval *first = NULL;
-    {
-        zval *scan;
-        ZEND_HASH_FOREACH_VAL(ht, scan) {
-            first = scan;
-            break;
-        } ZEND_HASH_FOREACH_END();
-    }
-    if (first) ZVAL_DEREF(first);  /* tolerate foreach-by-ref buckets */
+    /* Detect multi-series: first non-null element (in hash order; index 0
+     * may not exist after unset/array_filter) is dict with 'data' key. */
+    zval *first = fastchart_first_non_null(ht);
     bool is_multi = false;
     if (first && Z_TYPE_P(first) == IS_ARRAY) {
         zval *dk = zend_hash_str_find(Z_ARRVAL_P(first), "data", sizeof("data") - 1);
@@ -6089,23 +6095,7 @@ static void fastchart_parse_pie_slices(HashTable *ht,
     double total = 0.0;
     int slot = 0;
 
-    int shape_assoc = 1;
-    {
-        zend_string *k;
-        zend_ulong h;
-        zval *v;
-        ZEND_HASH_FOREACH_KEY_VAL(ht, h, k, v) {
-            if (v) ZVAL_DEREF(v);
-            (void)h;
-			(void)k;
-			if (Z_TYPE_P(v) != IS_LONG && Z_TYPE_P(v) != IS_DOUBLE) {
-				shape_assoc = 0;
-            }
-            break;
-        } ZEND_HASH_FOREACH_END();
-    }
-
-    if (shape_assoc) {
+    if (fastchart_pie_is_scalar_map(ht)) {
         zend_string *k;
         zend_ulong h;
         zval *v;
@@ -9106,15 +9096,7 @@ ZEND_METHOD(FastChart_RadarChart, setSeries)
 
     HashTable *ht = Z_ARRVAL_P(arr);
 
-    zval *first = NULL;
-    {
-        zval *scan;
-        ZEND_HASH_FOREACH_VAL(ht, scan) {
-            first = scan;
-            break;
-        } ZEND_HASH_FOREACH_END();
-    }
-    if (first) ZVAL_DEREF(first);  /* tolerate foreach-by-ref buckets */
+    zval *first = fastchart_first_non_null(ht);
     bool is_multi = false;
     if (first && Z_TYPE_P(first) == IS_ARRAY) {
         zval *d = zend_hash_str_find(Z_ARRVAL_P(first), "data", sizeof("data") - 1);
@@ -9230,15 +9212,7 @@ ZEND_METHOD(FastChart_PolarChart, setSeries)
 
     HashTable *ht = Z_ARRVAL_P(arr);
 
-    zval *first = NULL;
-    {
-        zval *scan;
-        ZEND_HASH_FOREACH_VAL(ht, scan) {
-            first = scan;
-            break;
-        } ZEND_HASH_FOREACH_END();
-    }
-    if (first) ZVAL_DEREF(first);  /* tolerate foreach-by-ref buckets */
+    zval *first = fastchart_first_non_null(ht);
     bool is_multi = false;
     if (first && Z_TYPE_P(first) == IS_ARRAY) {
         zval *d = zend_hash_str_find(Z_ARRVAL_P(first), "data", sizeof("data") - 1);
