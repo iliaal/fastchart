@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   channels two digits at a time. A 1,000-point area chart took 0.114 ms, not
   0.146 ms (median of five runs), on Linux x86-64; same SVG.
 
+### Fixed
+
+- Rendering a stroke to PNG, JPEG or WebP no longer releases a buffer twice
+  when the system runs out of memory while the stroke's outline grows.
+
 ## [1.9.4] - 2026-12-30
 
 ### Fixed
