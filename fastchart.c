@@ -11170,13 +11170,17 @@ ZEND_METHOD(FastChart_StockChart, addCCI)
     double *out = emalloc((size_t)n * sizeof(double));
     for (int i = 0; i < n; i++) out[i] = NAN;
     for (int i = p - 1; i < n; i++) {
+        /* Average offsets from the window's first price: identical prices
+         * then give exact zeros, where a rounded mean leaves noise that
+         * gets divided by noise. */
+        double base = tp[i - p + 1];
         double sum = 0;
-        for (int j = i - p + 1; j <= i; j++) sum += tp[j];
+        for (int j = i - p + 1; j <= i; j++) sum += tp[j] - base;
         double sma = sum / (double)p;
         double mad = 0;
-        for (int j = i - p + 1; j <= i; j++) mad += fabs(tp[j] - sma);
+        for (int j = i - p + 1; j <= i; j++) mad += fabs(tp[j] - base - sma);
         mad /= (double)p;
-        out[i] = mad > 0.0 ? (tp[i] - sma) / (0.015 * mad) : 0.0;
+        out[i] = mad > 0.0 ? (tp[i] - base - sma) / (0.015 * mad) : 0.0;
     }
     efree(tp);
 

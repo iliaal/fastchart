@@ -24,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `PieChart::setSlices()` and `setRings()` keep the later slices, and
   `setSeries()` or `setPoints()` on series, scatter, radar and polar charts keep
   the later series.
+- `StockChart::addCCI()` draws 0 for a flat window whose price has no exact
+  binary form, such as 0.1, instead of about -66.7.
 
 ## [1.9.4] - 2026-12-30
 
