@@ -4679,27 +4679,35 @@ ZEND_METHOD(FastChart_Chart, setWebpMode)
  * instruction opening at s[*pos] == '<', so a commented <use> or a
  * "data:image/" example in a comment is not over-blocked. Only skips
  * when the terminator is present; an unterminated opener falls through
- * and keeps scanning. */
-static bool fastchart_svg_skip_ignored(const char *s, size_t n, size_t *pos)
+ * and keeps scanning.
+ *
+ * *unterminated records the terminators a search did not find. Callers
+ * only move forward, so none can appear later, and searching again for
+ * every opener would be quadratic. */
+static bool fastchart_svg_skip_ignored(const char *s, size_t n, size_t *pos,
+                                       unsigned *unterminated)
 {
     size_t p = *pos + 1;
     const char *end = NULL;
     size_t end_len = 0;
+    unsigned kind = 0;
     if (p + 3 <= n && s[p] == '!' && s[p + 1] == '-' && s[p + 2] == '-') {
-        end = "-->"; end_len = 3; p += 3;
+        end = "-->"; end_len = 3; p += 3; kind = 1u;
     } else if (p + 8 <= n && memcmp(s + p, "![CDATA[", 8) == 0) {
-        end = "]]>"; end_len = 3; p += 8;
+        end = "]]>"; end_len = 3; p += 8; kind = 2u;
     } else if (p < n && s[p] == '?') {
-        end = "?>"; end_len = 2; p += 1;
+        end = "?>"; end_len = 2; p += 1; kind = 4u;
     } else {
         return false;
     }
+    if (*unterminated & kind) return false;
     for (size_t k = p; k + end_len <= n; k++) {
         if (memcmp(s + k, end, end_len) == 0) {
             *pos = k + end_len;
             return true;
         }
     }
+    *unterminated |= kind;
     return false;
 }
 
@@ -4709,11 +4717,12 @@ static int fastchart_svg_has_data_image(const char *s, size_t n)
 {
     static const char needle[] = "data:image/";
     static const size_t nlen = sizeof(needle) - 1;
+    unsigned unterminated = 0;
     if (n < nlen) return 0;
     for (size_t i = 0; i + nlen <= n; i++) {
         /* i-- after a skip: the for-step would otherwise jump over a
          * tag abutting the terminator ("--><use"), evading the block. */
-        if (s[i] == '<' && fastchart_svg_skip_ignored(s, n, &i)) {
+        if (s[i] == '<' && fastchart_svg_skip_ignored(s, n, &i, &unterminated)) {
             i--; continue;
         }
         size_t j = 0;
@@ -4735,12 +4744,13 @@ static int fastchart_svg_has_data_image(const char *s, size_t n)
 static int fastchart_svg_has_use_element(const char *s, size_t n)
 {
     static const size_t nlen = 4;  /* "<use" */
+    unsigned unterminated = 0;
     if (n < nlen) return 0;
     for (size_t i = 0; i + nlen <= n; i++) {
         if (s[i] != '<') continue;
         /* i-- after a skip: the for-step would otherwise jump over a
          * tag abutting the terminator ("--><use"), evading the block. */
-        if (fastchart_svg_skip_ignored(s, n, &i)) {
+        if (fastchart_svg_skip_ignored(s, n, &i, &unterminated)) {
             i--; continue;
         }
         size_t j = i + 1;

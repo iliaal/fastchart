@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Rendering a stroke to PNG, JPEG or WebP no longer releases a buffer twice
   when the system runs out of memory while the stroke's outline grows.
+- `Chart::svgToPng()`, `svgToJpeg()` and `svgToWebp()` no longer take quadratic
+  time on input with many unterminated comment, CDATA or processing instruction
+  openers.
 
 ## [1.9.4] - 2026-12-30
 
