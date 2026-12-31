@@ -2,6 +2,11 @@
 svgToPng scans unterminated comment, CDATA and PI openers in linear time
 --EXTENSIONS--
 fastchart
+--SKIPIF--
+<?php
+require_once __DIR__ . '/_codecs.inc';
+fc_require_codecs('Png');
+?>
 --FILE--
 <?php
 
