@@ -84,6 +84,28 @@ int fastchart_arc_render_to_target(fastchart_arc_obj *self, fastchart_target_t *
                               &plot_x0, &plot_y0, &plot_x1, &plot_y1);
     if (plot_x1 <= plot_x0) { efree(incident); return 0; }
 
+    const char *font = fastchart_resolve_font((fastchart_obj *)self, FC_FONT_LABEL);
+    double size = fastchart_resolve_font_size(
+        (fastchart_obj *)self, FC_FONT_LABEL, base_size);
+    if (self->orientation == FASTCHART_ARC_ORIENT_DOWN && font) {
+        /* These labels rise at 45 degrees from their nodes: make room above
+         * and to the right, giving up at most half of the plot. */
+        int min_x1 = (plot_x0 + plot_x1) / 2, max_band = (plot_y1 - plot_y0) / 2;
+        for (int i = 0; i < self->node_count; i++) {
+            int tw = 0, th = 0;
+            if (!self->nodes[i].label
+                    || fastchart_text_measure(t, font, size, self->nodes[i].label,
+                                              &tw, &th, NULL, 0) != 0) continue;
+            int rise = 9 + (int)(size * 0.2) + (int)((tw + th) * 0.7072) + 1;
+            if (rise > max_band) rise = max_band;
+            if (rise > label_band) label_band = rise;
+            if (i == 0) continue;
+            double x1 = plot_x0 + (W - 4 - tw * 0.7072 - plot_x0)
+                * (self->node_count - 1) / i;
+            if (x1 < plot_x1) plot_x1 = x1 > min_x1 ? (int)x1 : min_x1;
+        }
+    }
+
     double base_y;
     int arc_h_up, arc_h_dn;
     switch (self->orientation) {
@@ -154,9 +176,6 @@ int fastchart_arc_render_to_target(fastchart_arc_obj *self, fastchart_target_t *
                              start_deg, end_deg, color, 0, thickness);
     }
 
-    const char *font = fastchart_resolve_font((fastchart_obj *)self, FC_FONT_LABEL);
-    double size = fastchart_resolve_font_size(
-        (fastchart_obj *)self, FC_FONT_LABEL, base_size);
     int labels_below = (self->orientation != FASTCHART_ARC_ORIENT_DOWN);
     for (int i = 0; i < self->node_count; i++) {
         int color = self->nodes[i].color_rgb >= 0
@@ -174,8 +193,10 @@ int fastchart_arc_render_to_target(fastchart_arc_obj *self, fastchart_target_t *
                 ? cy + r + (int)(size * 0.6)
                 : cy - r - (int)(size * 0.2);
             fastchart_text_draw_rotated(t, font, size, pal.text,
-                                        cx, ly, FASTCHART_ALIGN_RIGHT, 45.0,
-                                        self->nodes[i].label, NULL, 0);
+                                        cx, ly,
+                                        labels_below ? FASTCHART_ALIGN_RIGHT
+                                                     : FASTCHART_ALIGN_LEFT,
+                                        45.0, self->nodes[i].label, NULL, 0);
         }
     }
 

@@ -36,6 +36,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   not set.
 - A non-stacked `AreaChart` with smooth or step interpolation leaves gaps at
   missing values, as linear interpolation does.
+- `ArcDiagram` with `ORIENT_DOWN` draws node labels away from the baseline and
+  makes room for them above it and on the right.
 
 ## [1.9.4] - 2026-12-30
 
