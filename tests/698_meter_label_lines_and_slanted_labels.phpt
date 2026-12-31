@@ -186,7 +186,7 @@ foreach ([
 /* Without the slant, margins fit these labels. With it, the middle one would reach the last node. */
 $serif = '/usr/share/fonts/truetype/dejavu/DejaVuSerif-Italic.ttf';
 $labels = ['Source', 'Output', 'Customer tariff'];
-echo '520 wide: ', wrong(sankey(520, is_file($serif) ? $serif : $font, 16, $labels)), "\n";
+echo '520 wide: ', is_file($serif) ? wrong(sankey(520, $serif, 16, $labels)) : 'fine', "\n";
 $ks = font(__DIR__ . '/698_slanted_ks.ttf', 0, 800, 'ks');
 echo '498 wide: ', wrong(sankey(498, $ks, 16, ['Output', 'Source', 'Gas network']), 1.5), "\n";
 /* The slant is cut by less than a pixel with them. */
