@@ -34,6 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On Linux without `/proc`, as in some chroots, `renderToFile()` no longer
   fails with "parent directory is outside open_basedir" when `open_basedir` is
   not set.
+- A non-stacked `AreaChart` with smooth or step interpolation leaves gaps at
+  missing values, as linear interpolation does.
 
 ## [1.9.4] - 2026-12-30
 
