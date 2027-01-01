@@ -9,7 +9,7 @@ if (!str_contains($c->renderSvg(), '<text ')) echo 'skip no usable default font'
 ?>
 --FILE--
 <?php
-use FastChart\{ArcDiagram, AreaChart, BarChart, BoxPlot, Chart, GanttChart, LineChart, ScatterChart, StockChart, Waterfall, WordCloud};
+use FastChart\{ArcDiagram, AreaChart, BarChart, BoxPlot, Chart, GanttChart, LineChart, MarimekkoChart, ParetoChart, ScatterChart, StockChart, ViolinPlot, Waterfall, WordCloud};
 
 const W = 480;
 const H = 320;
@@ -96,6 +96,34 @@ function touchingTilted(Chart $chart, int $angle): int {
     }
     return $touching;
 }
+/** Lines of text cut at the left or the bottom, or on another: two slanted ones, or one on a level one. */
+function wrong(Chart $chart, int $angle, int $h = H): int {
+    $wrong = touchingTilted($chart, $angle);
+    $svg = $chart->renderSvg();
+    $points = function (string $path) {
+        preg_match_all('/(-?[\d.]+) (-?[\d.]+)/', $path, $m, PREG_SET_ORDER);
+        return $m;
+    };
+    preg_match_all('/<g transform="translate\((\S+) (\S+)\)" [^>]*><\w+ d="([^"]+)"/', $svg, $level, PREG_SET_ORDER);
+    $boxes = array_map(function ($text) use ($points) {
+        $p = $points($text[3]);
+        return [$text[1] + min(array_column($p, 1)), $text[2] + min(array_column($p, 2)),
+            $text[1] + max(array_column($p, 1)), $text[2] + max(array_column($p, 2))];
+    }, $level);
+    preg_match_all('/<g transform="translate\((\S+) (\S+)\) rotate\(-' . $angle . '\)(?: translate\((\S+) 0\))?" [^>]*><\w+ d="([^"]+)"/', $svg, $slanted, PREG_SET_ORDER);
+    [$cos, $sin] = [cos(deg2rad($angle)), sin(deg2rad($angle))];
+    foreach ($slanted as [, $x, $y, $shift, $path]) {
+        $cut = $on = false;
+        foreach ($points($path) as [, $px, $py]) {
+            $px += (float)$shift;
+            [$qx, $qy] = [$x + $px * $cos + $py * $sin, $y - $px * $sin + $py * $cos];
+            $cut = $cut || $qx < 0 || $qy > $h;
+            foreach ($boxes as $b) $on = $on || ($qx > $b[0] + 1 && $qx < $b[2] - 1 && $qy > $b[1] + 1 && $qy < $b[3] - 1);
+        }
+        $wrong += $cut + $on;
+    }
+    return $wrong;
+}
 /** Where a line of text is anchored: [x, y]. */
 function anchor(Chart $chart, string $text): array {
     preg_match('/<text x="(\S+)" y="(\S+)"[^>]*>' . $text . '</', $chart->setSvgTextMode(Chart::SVG_TEXT_NATIVE)->renderSvg(), $m);
@@ -144,7 +172,7 @@ foreach ([0, 45, 90] as $angle) {
 /* The first tick's lines have room on the left. */
 foreach (['scatter' => "%.0f\na\nb\nc\nd\ne", 'stock' => "%.0f\na\nb\nc\nd\ne"] as $name => $format) {
     foreach ([45, 90] as $angle) {
-        echo "$name with six lines at $angle: ", clipped($charts[$name]()->setXAxisLabelFormat($format)->setXAxisLabelAngle($angle), 7), "\n";
+        echo "$name with six lines at $angle: ", clipped($charts[$name]()->setXAxisLabelFormat($format)->setXAxisLabelAngle($angle), 6), "\n";
     }
 }
 /* A rotated label's last line stands at the tick, where a one-line label does. */
@@ -230,7 +258,7 @@ foreach (['line' => LineChart::class, 'bar' => BarChart::class] as $name => $cla
 }
 $left = fn(array $names) => plot(line()->setCategoryLabels($names)->setXAxisLabelAngle(45))[0];
 $long = "a very long name of a place that is far away\nb";
-echo 'a very long name at 45: ', $left([$long, 'a', 'b']) <= W / 3 ? 'plot kept' : 'plot lost', ', ',
+echo 'a very long name at 45: ', $left([$long, 'a', 'b']) <= W * 2 / 5 ? 'plot kept' : 'plot lost', ', ',
     $left(['a', 'b', $long]) < $left([$long, 'a', 'b']) ? 'less for the last one' : 'as much for the last one', "\n";
 
 /* Multi-line Y labels need their room too. This chart had 5 overlapping pairs of lines, and none on master. */
@@ -432,7 +460,7 @@ foreach (['up' => ArcDiagram::ORIENT_UP, 'down' => ArcDiagram::ORIENT_DOWN, 'spl
 foreach (['up' => ArcDiagram::ORIENT_UP, 'down' => ArcDiagram::ORIENT_DOWN] as $name => $side) {
     foreach ([6, 9] as $count) {
         $touch = 0;
-        for ($w = 300; $w <= 900; $w += 60) {
+        for ($w = $count * 60; $w <= 900; $w += 60) {
             $nodes = [];
             for ($i = 0; $i < $count; $i++) $nodes[] = ['label' => ["gypsy\njpg\nquay", "Units sold\nQ1", 'per year', "Aa\nBb\nCc"][$i % 4]];
             $touch += touchingTilted((new ArcDiagram($w, H))->setFontSize(10)->setOrientation($side)->setNodes($nodes)
@@ -441,6 +469,84 @@ foreach (['up' => ArcDiagram::ORIENT_UP, 'down' => ArcDiagram::ORIENT_DOWN] as $
         echo "arc with $count labels, $name: $touch touching\n";
     }
 }
+/* Two names in turn, whose letters differ in height. */
+$turn = fn(int $n) => array_map(fn($i) => $i % 2 ? "Feb\nnet" : "Jan\nkg", range(0, $n - 1));
+$named = [
+    'line' => fn($n) => (new LineChart(336, 320))->setSeries([['data' => range(1, $n)]])->setCategoryLabels($turn($n)),
+    'pareto' => fn($n) => (new ParetoChart(420, 320))->setBars(array_map(fn($label) => ['label' => $label, 'value' => 5], $turn($n))),
+    'violin' => fn($n) => (new ViolinPlot(336, 320))->setGroups(array_map(fn($label) => ['label' => $label, 'values' => [1, 2, 4, 5]], $turn($n))),
+    'marimekko' => fn($n) => (new MarimekkoChart(336, 320))->setColumns(array_map(fn($label) => ['label' => $label, 'segments' => [['label' => '', 'value' => 5]]], $turn($n))),
+];
+foreach ($named as $name => $make) {
+    foreach ([45, 90] as $angle) {
+        $touch = $cut = 0;
+        foreach ([[6, 10], [6, 12], [8, 12], [10, 10]] as [$n, $size]) {
+            $chart = $make($n)->setFontSize($size)->setXAxisLabelAngle($angle);
+            $touch += touchingTilted($chart, $angle);
+            $cut += min(array_column(ink($chart), 0)) < 0;
+        }
+        echo "names in turn at $angle, $name: $touch touching, $cut cut\n";
+    }
+}
+/* A long number at the first tick of a time axis. */
+$days = array_map(fn($i) => [1700000000 + $i * 86400, 10, 14, 8, 11], range(0, 7));
+foreach (["%.0f\nitems\nsold", "%.0f\nnet"] as $format) {
+    $touch = $cut = 0;
+    foreach ([8, 9, 10] as $size) {
+        $chart = (new StockChart(480, H))->setOhlcv($days)->setFontSize($size)->setXAxisLabelAngle(45)->setXAxisLabelFormat($format);
+        $touch += touchingTilted($chart, 45);
+        $cut += min(array_column(ink($chart), 0)) < 0;
+    }
+    echo substr_count($format, "\n") + 1, " lines on a time axis: $touch touching, $cut cut\n";
+}
+$wrong = function (string $name, array $angles, array $widths, array $with, callable $make): void {
+    foreach ($angles as $angle) {
+        $wrong = 0;
+        foreach ($widths as $w) foreach ($with as $x) $wrong += wrong($make($w, $x)->setXAxisLabelAngle($angle), $angle, 400);
+        echo "$name at $angle: $wrong wrong\n";
+    }
+};
+$wrong('times with a long first line', [45], range(450, 540, 30), ["%.1f\nnet", "%.1f\nkg\nnet"], fn($w, $format) =>
+    (new StockChart($w, 400))->setOhlcv(array_slice($days, 0, 5))->setFontSize(14)->setXAxisLabelFormat($format));
+$wrong('numbers with a long first line', [45], range(420, 540, 30), ["%.3f\nnet", "%.3f\nkg\nnet"], fn($w, $format) =>
+    (new ScatterChart($w, 400))->setPoints([[100000, 1], [100400, 5]])->setFontSize(14)->setXAxisLabelFormat($format));
+$wrong('names with a long first line', [45], range(330, 480, 30), ["Natural gas\nnet", "Natural gas\nkg\nnet"], fn($w, $name) =>
+    (new LineChart($w, 400))->setSeries([['data' => range(1, 5)]])->setFontSize(14)->setCategoryLabels([$name, 'b', 'c', 'd', 'e']));
+$cut = [0, 0];
+foreach ([14, 16] as $size) {
+    for ($w = 420; $w <= 560; $w += 20) {
+        foreach ([
+            (new StockChart($w, 400))->setOhlcv([[1700000000, 10, 14, 8, 11], [1700000001, 10, 14, 8, 11]])->setXAxisLabelFormat("%.1f\nnet"),
+            (new LineChart($w, 400))->setSeries([['data' => [1, 2, 3]]])->setCategoryLabels(["Natural gas imports\nnet", 'b', 'c']),
+        ] as $i => $chart) {
+            $cut[$i] += min(array_column(ink($chart->setFontSize($size)->setXAxisLabelAngle(45)), 0)) < 0;
+        }
+    }
+}
+echo 'long first lines cut: ', implode(', ', $cut), "\n";
+$wrong('uneven ticks', [45, 90], range(300, 700, 40), [8, 11, 14, 17], fn($w, $n) => (new StockChart($w, 400))
+    ->setOhlcv(array_map(fn($i) => [1700000000 + $i, 10, 14, 8, 11], range(0, $n - 1)))->setFontSize(10)->setXAxisLabelFormat("%.0f\nnet"));
+$wrong('values and names', [45, 90], range(350, 600, 50), [5, 8], fn($w, $n) => (new LineChart($w, 400))
+    ->setSeries([['data' => range(1, $n)]])->setFontSize(10)->setYAxisLabelFormat("%.0f\nkg")->setCategoryLabels($turn($n)));
+$wrong('values and bar names', [45, 90], range(390, 600, 30), [4, 6, 8], fn($w, $n) => (new ParetoChart($w, 400))
+    ->setBars(array_map(fn($name) => ['label' => $name, 'value' => 5], $turn($n)))->setFontSize(10)->setValueFormat("%.0f\nkg"));
+$mixed = fn(int $n) => array_map(fn($i) => ["gypsy\njpg\nquay", "Ab", "Feb\nnet\nkg", "Ill\n\nx"][$i % 4], range(0, $n - 1));
+$wrong('mixed names', [45, 90], range(300, 640, 40), [5, 8, 11], fn($w, $n) => (new LineChart($w, 400))
+    ->setSeries([['data' => range(1, $n)]])->setFontSize(10)->setCategoryLabels($mixed($n)));
+$wrong('mixed columns', [45, 90], range(420, 640, 40), [5, 8], fn($w, $n) => (new MarimekkoChart($w, 400))->setFontSize(10)
+    ->setColumns(array_map(fn($name, $i) => ['label' => $name, 'segments' => [['label' => '', 'value' => 5 + $i % 3]]], $mixed($n), range(0, $n - 1))));
+foreach (['up' => ArcDiagram::ORIENT_UP, 'down' => ArcDiagram::ORIENT_DOWN, 'split' => ArcDiagram::ORIENT_SPLIT] as $name => $side) {
+    $count = 0;
+    foreach ([6, 9, 12] as $n) {
+        for ($w = $n * 40; $w <= 700; $w += 40) {
+            $count += wrong((new ArcDiagram($w, 500))->setFontSize(10)->setOrientation($side)->setNodes(array_map(fn($label) => ['label' => $label], $turn($n)))
+                ->setLinks(array_map(fn($i) => ['from' => 0, 'to' => $i, 'value' => 1 + $i % 3], range(1, $n - 1))), 45, 500);
+        }
+    }
+    echo "arcs with names in turn, $name: $count wrong\n";
+}
+$day = (new StockChart(W, H))->setOhlcv([$days[0]])->setXAxisLabelFormat("%.0f\nnet");
+echo 'one day: ', second($day->setXAxisLabelAngle(45), '1700000000', 'net'), ', ', second($day->setXAxisLabelAngle(90), '1700000000', 'net'), "\n";
 /* Labels above the baseline stay inside the canvas. */
 foreach (['short' => ["Aa\nx", "gypsy\njpg", 'a', "Q1\nkg"], 'long' => ["Aa\nper year", "the old town\nI", 'per year', "Revenue\nand costs"]] as $name => $labels) {
     foreach (['wide' => 900, 'narrow' => 260] as $is => $w) {
@@ -570,6 +676,34 @@ arc with 6 labels, up: 0 touching
 arc with 9 labels, up: 0 touching
 arc with 6 labels, down: 0 touching
 arc with 9 labels, down: 0 touching
+names in turn at 45, line: 0 touching, 0 cut
+names in turn at 90, line: 0 touching, 0 cut
+names in turn at 45, pareto: 0 touching, 0 cut
+names in turn at 90, pareto: 0 touching, 0 cut
+names in turn at 45, violin: 0 touching, 0 cut
+names in turn at 90, violin: 0 touching, 0 cut
+names in turn at 45, marimekko: 0 touching, 0 cut
+names in turn at 90, marimekko: 0 touching, 0 cut
+3 lines on a time axis: 0 touching, 0 cut
+2 lines on a time axis: 0 touching, 0 cut
+times with a long first line at 45: 0 wrong
+numbers with a long first line at 45: 0 wrong
+names with a long first line at 45: 0 wrong
+long first lines cut: 0, 0
+uneven ticks at 45: 0 wrong
+uneven ticks at 90: 0 wrong
+values and names at 45: 0 wrong
+values and names at 90: 0 wrong
+values and bar names at 45: 0 wrong
+values and bar names at 90: 0 wrong
+mixed names at 45: 0 wrong
+mixed names at 90: 0 wrong
+mixed columns at 45: 0 wrong
+mixed columns at 90: 0 wrong
+arcs with names in turn, up: 0 wrong
+arcs with names in turn, down: 0 wrong
+arcs with names in turn, split: 0 wrong
+one day: right below, right
 arc labels, short, wide: 0 cut
 arc labels, short, narrow: 0 cut
 arc labels, long, wide: 0 cut

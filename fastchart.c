@@ -12053,6 +12053,7 @@ static int fastchart_sunburst_build_rec(
         int new_cap = *cap ? *cap * 2 : 16;
         *nodes = erealloc(*nodes, (size_t)new_cap * sizeof(**nodes));
         *cap = new_cap;
+        if (fastchart_oom_pending()) return -3;
     }
     int self_idx = (*n)++;
     fastchart_sunburst_node *self = &(*nodes)[self_idx];
@@ -12066,6 +12067,7 @@ static int fastchart_sunburst_build_rec(
     const char *lbl = fastchart_label_or_null(
         zend_hash_str_find(ht, "label", sizeof("label") - 1));
     self->label = lbl ? estrdup(lbl) : NULL;
+    if (lbl && fastchart_oom_pending()) return -3;
     self->color_rgb = fastchart_extract_optional_rgb(ht, "color", sizeof("color") - 1);
     double val_set = 0.0;
     bool have_val = false;
@@ -12142,6 +12144,7 @@ ZEND_METHOD(FastChart_SunburstChart, setHierarchy)
             }
             efree(nodes);
         }
+        if (build_result == -3) return; /* The engine reports the pending OOM. */
         if (build_result == -2) {
             zend_value_error(
                 "FastChart\\SunburstChart::setHierarchy() aggregate values "

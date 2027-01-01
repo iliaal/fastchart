@@ -25,12 +25,31 @@
 #include "fastchart_palette.h"
 #include "fastchart_target.h"
 #include "fastchart_axis.h"
+#include "fastchart_category_labels.h"
 #include "fastchart_text.h"
 
 /* Marimekko: column widths proportional to per-column total,
  * segments stacked top-to-bottom within each column proportional
  * to component values. Each cell area encodes share-of-grand-total
  * directly. */
+/* The column with the next label after that of column c, or NULL. */
+static const fastchart_marimekko_column *marimekko_next_label(
+    const fastchart_marimekko_obj *self, int c)
+{
+    return self->x_label_stride < self->column_count - c
+        ? &self->columns[c + self->x_label_stride] : NULL;
+}
+
+/* From the middle of column c to that of the next with a label, in totals. */
+static double marimekko_label_gap(const fastchart_marimekko_obj *self, int c)
+{
+    const fastchart_marimekko_column *next = marimekko_next_label(self, c);
+    if (!next) return 0;
+    double gap = (self->columns[c].total + next->total) / 2;
+    while (&self->columns[++c] < next) gap += self->columns[c].total;
+    return gap;
+}
+
 int fastchart_marimekko_render_to_target(fastchart_marimekko_obj *self, fastchart_target_t *t)
 {
     fastchart_palette pal;
@@ -63,6 +82,35 @@ int fastchart_marimekko_render_to_target(fastchart_marimekko_obj *self, fastchar
     int plot_x0 = 20, plot_x1 = W - 20;
     int plot_y0 = top_pad + 4;
     int plot_y1 = H - 32;        /* room for column labels below */
+    /* Column labels use the axis role; segment text keeps the label role. */
+    const char *font = fastchart_resolve_font((fastchart_obj *)self, FC_FONT_AXIS);
+    double size = fastchart_resolve_font_size(
+        (fastchart_obj *)self, FC_FONT_AXIS, base_size);
+    bool labels_drawn = self->x_axis_visible && font;
+    if (labels_drawn && self->x_axis_label_angle != 0) {
+        fastchart_rect plot = { plot_x0, plot_y0, plot_x1, plot_y1 };
+        fastchart_rect least = fastchart_category_label_limit(&plot, 32, 32);
+        /* Less width for the plot puts the labels closer together. */
+        for (int pass = 0; pass < 2; pass++) {
+            double before = 0.0;
+            fastchart_label_row row = {0};
+            for (int c = 0; c < self->column_count; c++) {
+                const fastchart_marimekko_column *col = &self->columns[c];
+                if (c % self->x_label_stride == 0) {
+                    const fastchart_marimekko_column *next = marimekko_next_label(self, c);
+                    fastchart_category_label_room(
+                        t, (fastchart_obj *)self, font, size, col->label,
+                        (before + col->total / 2) / self->total_width,
+                        next ? next->label : NULL,
+                        (before + marimekko_label_gap(self, c) + col->total / 2) / self->total_width,
+                        &least, &plot, &row);
+                }
+                before += col->total;
+            }
+        }
+        plot_x0 = plot.x0;
+        plot_y1 = plot.y1;
+    }
     fastchart_apply_plot_rect((fastchart_obj *)self,
                               &plot_x0, &plot_y0, &plot_x1, &plot_y1);
     int avail_w = plot_x1 - plot_x0;
@@ -73,10 +121,6 @@ int fastchart_marimekko_render_to_target(fastchart_marimekko_obj *self, fastchar
         return -1;
     }
 
-    /* Column labels use the axis role; segment text keeps the label role. */
-    const char *font = fastchart_resolve_font((fastchart_obj *)self, FC_FONT_AXIS);
-    double size = fastchart_resolve_font_size(
-        (fastchart_obj *)self, FC_FONT_AXIS, base_size);
     const char *label_font = fastchart_resolve_font((fastchart_obj *)self, FC_FONT_LABEL);
     double label_size = fastchart_resolve_font_size(
         (fastchart_obj *)self, FC_FONT_LABEL, base_size);
@@ -84,8 +128,14 @@ int fastchart_marimekko_render_to_target(fastchart_marimekko_obj *self, fastchar
         ? fastchart_target_color_rgb(t, (int)self->axis_label_color)
         : pal.text;
 
+    int label_y = plot_y1 + (int)(size * 1.4);
+    fastchart_align label_align = FASTCHART_ALIGN_CENTER;
+    fastchart_category_label_anchor(t, (fastchart_obj *)self, font, size,
+                                    plot_y1, &label_y, &label_align);
+
     /* Walk columns. Use double accumulators to spread rounding evenly. */
     double cx_acc = 0.0;
+    fastchart_label_row label_row = {0};
     /* Color palette is per-segment-position so the legend reads
      * consistently across columns (segment 0 = same color in every
      * column). */
@@ -134,10 +184,13 @@ int fastchart_marimekko_render_to_target(fastchart_marimekko_obj *self, fastchar
             }
         }
 
-        if (self->x_axis_visible && font && col->label && c % self->x_label_stride == 0) {
-            fastchart_text_draw(t, font, size, label_color,
-                                x0 + cw / 2, plot_y1 + (int)(size * 1.4),
-                                FASTCHART_ALIGN_CENTER, col->label, NULL, 0);
+        if (labels_drawn && col->label && c % self->x_label_stride == 0) {
+            const fastchart_marimekko_column *next = marimekko_next_label(self, c);
+            int next_gap = (int)(marimekko_label_gap(self, c) / self->total_width * avail_w);
+            fastchart_draw_spaced_x_label(t, (fastchart_obj *)self, font, size, label_color,
+                                          x0 + cw / 2, label_y, label_align, col->label,
+                                          next_gap > 0 ? next_gap : 1,
+                                          next ? next->label : NULL, &label_row);
         }
     }
 

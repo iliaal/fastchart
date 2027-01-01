@@ -28,6 +28,24 @@
 #include "fastchart_text.h"
 #include "fastchart_effects.h"
 
+/* Keep a label that an exploded slice pushed outwards on the canvas. (lx, ly)
+ * is the leader's end; the text starts 4 px beyond it. */
+static void fastchart_pie_label_fit(fastchart_target_t *t, const char *font,
+                                    double size, const char *text,
+                                    bool right_side, int W, int H,
+                                    int *lx, int *ly)
+{
+    int w = fastchart_text_width(t, font, size, text) + 4;
+    int line_h = fastchart_text_line_height(t, font, size);
+    if (right_side) {
+        if (*lx > W - 2 - w) *lx = W - 2 - w;
+    } else if (*lx < w + 2) {
+        *lx = w + 2;
+    }
+    if (*ly > H - line_h / 2) *ly = H - line_h / 2;
+    if (*ly < line_h / 2) *ly = line_h / 2;
+}
+
 /* Nested-donut render: each setRings() ring becomes a concentric band.
  * Rings are drawn outermost-first as full disks so each inner ring
  * overpaints the previous one's center, leaving a clean annulus per
@@ -222,6 +240,14 @@ int fastchart_pie_render_to_target(fastchart_pie_obj *self, fastchart_target_t *
 
 	int radius = diameter / 2;
 
+	/* Where each slice was drawn, for its label: an exploded or
+	 * variable-radius slice differs from the plain disk. */
+	int drawn_cx[FASTCHART_MAX_SLICES];
+	int drawn_cy[FASTCHART_MAX_SLICES];
+	int drawn_r[FASTCHART_MAX_SLICES];
+	/* How far exploded slices reach past the disk on each side. */
+	int reach_left = 0, reach_right = 0;
+
     /* Sweep window from setStartAngle/setEndAngle. Default 0..360 maps
      * to a full pie starting at 12 o'clock (-90). A narrower window
      * (e.g. 0..180) draws a semi-circle, rotated by the start offset.
@@ -275,6 +301,12 @@ int fastchart_pie_render_to_target(fastchart_pie_obj *self, fastchart_target_t *
                 slice_cy = cy + (int)((double)off * sin(mid_rad));
             }
         }
+
+        drawn_cx[i] = slice_cx;
+        drawn_cy[i] = slice_cy;
+        drawn_r[i] = slice_radius;
+        if (cx - slice_cx > reach_left) reach_left = cx - slice_cx;
+        if (slice_cx - cx > reach_right) reach_right = slice_cx - cx;
 
         /* Image-map poly per slice. Plain pies use a center wedge.
          * Donuts use an annular polygon so the center hole is not
@@ -359,7 +391,11 @@ int fastchart_pie_render_to_target(fastchart_pie_obj *self, fastchart_target_t *
         const char *fmt = self->slice_label_format
             ? ZSTR_VAL(self->slice_label_format)
             : "%.0f%%";
-        double size = self->font_size > 0 ? self->font_size : FASTCHART_DEFAULT_FONT_SIZE;
+        double base = self->font_size > 0 ? self->font_size : FASTCHART_DEFAULT_FONT_SIZE;
+        double size = fastchart_resolve_font_size(
+            (fastchart_obj *)self, FC_FONT_LABEL, base);
+        int W, H;
+        fastchart_target_get_dims(t, &W, &H);
 
         double inside_frac = donut > 0 ? (donut + 1.0) / 2.0 : 0.7;
         double inside_r = (diameter / 2.0) * inside_frac;
@@ -383,6 +419,12 @@ int fastchart_pie_render_to_target(fastchart_pie_obj *self, fastchart_target_t *
                 t, (fastchart_obj *)self, fmt, 100.0 * slices[i].value / total);
             if (!buf) break;
 
+            int scx = drawn_cx[i], scy = drawn_cy[i];
+            bool full = drawn_r[i] == radius;
+            /* Where the leader leaves the slice. */
+            double rim_r = full ? diameter / 2.0 : (double)drawn_r[i];
+            bool exploded = scx != cx || scy != cy;
+
             if (self->slice_label_position == FASTCHART_LABEL_LEFT ||
                 self->slice_label_position == FASTCHART_LABEL_RIGHT) {
                 /* Force all labels to one side with leader lines from
@@ -390,11 +432,15 @@ int fastchart_pie_render_to_target(fastchart_pie_obj *self, fastchart_target_t *
                  * a particular sector and OUTSIDE-mode labels overlap. */
                 bool right_side = (self->slice_label_position == FASTCHART_LABEL_RIGHT);
                 int lx = right_side
-                    ? cx + (int)((diameter / 2.0) + 14.0)
-                    : cx - (int)((diameter / 2.0) + 14.0);
-                int ly = cy + (int)(outside_r * sin_mid);
-                int rim_x = cx + (int)((diameter / 2.0) * cos_mid);
-                int rim_y = cy + (int)((diameter / 2.0) * sin_mid);
+                    ? cx + (int)((diameter / 2.0) + 14.0) + reach_right
+                    : cx - (int)((diameter / 2.0) + 14.0) - reach_left;
+                int ly = scy + (int)(outside_r * sin_mid);
+                int rim_x = scx + (int)(rim_r * cos_mid);
+                int rim_y = scy + (int)(rim_r * sin_mid);
+                if (reach_left > 0 || reach_right > 0) {
+                    fastchart_pie_label_fit(t, font, size, buf, right_side,
+                                            W, H, &lx, &ly);
+                }
                 fastchart_target_line(t, rim_x, rim_y, lx, ly,
                                       pal.axis, 1, FASTCHART_DASH_SOLID);
                 fastchart_align align = right_side
@@ -404,13 +450,17 @@ int fastchart_pie_render_to_target(fastchart_pie_obj *self, fastchart_target_t *
                                     anchor_x, ly + (int)(size * 0.35),
                                     align, buf, NULL, 0);
             } else if (self->slice_label_position == FASTCHART_LABEL_OUTSIDE) {
-                int lx = cx + (int)(outside_r * cos_mid);
-                int ly = cy + (int)(outside_r * sin_mid);
-                int rim_x = cx + (int)((diameter / 2.0) * cos_mid);
-                int rim_y = cy + (int)((diameter / 2.0) * sin_mid);
+                int lx = scx + (int)(outside_r * cos_mid);
+                int ly = scy + (int)(outside_r * sin_mid);
+                int rim_x = scx + (int)(rim_r * cos_mid);
+                int rim_y = scy + (int)(rim_r * sin_mid);
+                bool right_side = (cos_mid >= 0);
+                if (exploded) {
+                    fastchart_pie_label_fit(t, font, size, buf, right_side,
+                                            W, H, &lx, &ly);
+                }
                 fastchart_target_line(t, rim_x, rim_y, lx, ly,
                                       pal.axis, 1, FASTCHART_DASH_SOLID);
-                bool right_side = (cos_mid >= 0);
                 fastchart_align align = right_side
                     ? FASTCHART_ALIGN_LEFT : FASTCHART_ALIGN_RIGHT;
                 int anchor_x = lx + (right_side ? 4 : -4);
@@ -422,8 +472,11 @@ int fastchart_pie_render_to_target(fastchart_pie_obj *self, fastchart_target_t *
                  * avoid overlap. The 8-degree threshold roughly
                  * matches the GDChart default. */
                 if (sweep >= 8.0) {
-                    int lx = cx + (int)(inside_r * cos_mid);
-                    int ly = cy + (int)(inside_r * sin_mid);
+                    double label_r = full ? inside_r
+                        : donut > 0 ? (donut * diameter / 2.0 + drawn_r[i]) / 2.0
+                        : drawn_r[i] * inside_frac;
+                    int lx = scx + (int)(label_r * cos_mid);
+                    int ly = scy + (int)(label_r * sin_mid);
                     fastchart_text_draw(t, font, size, pal.text,
                                         lx, ly + (int)(size * 0.35),
                                         FASTCHART_ALIGN_CENTER, buf, NULL, 0);

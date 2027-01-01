@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `SunburstChart::setHierarchy()` stops copying nodes after a deferred PHP
+  memory-limit error and preserves the previously committed hierarchy.
 - Rendering a stroke to PNG, JPEG or WebP no longer releases a buffer twice
   when the system runs out of memory while the stroke's outline grows.
 - `Chart::svgToPng()`, `svgToJpeg()` and `svgToWebp()` no longer take quadratic
@@ -24,6 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `PieChart::setSlices()` and `setRings()` keep the later slices, and
   `setSeries()` or `setPoints()` on series, scatter, radar and polar charts keep
   the later series.
+- `setXAxisLabelAngle()` rotates the category labels of `ParetoChart`,
+  `ViolinPlot` and `MarimekkoChart`, which ignored it. The plot makes room for
+  them but keeps a quarter of its width and height, so very long ones are cut.
 - `StockChart::addCCI()` draws 0 for a flat window whose price has no exact
   binary form, such as 0.1, instead of about -66.7.
 - `StockChart::addStdDev()` and `addBollingerBands()` no longer report 0 or a
@@ -40,12 +45,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   title was drawn off the canvas, that of X labels at 90 degrees left of the
   first, and at 45 degrees on top of it. `ArcDiagram` and `WordCloud` too.
 - Later lines of X and Y labels and axis titles get room, so they no longer run
-  off the canvas or over other labels. X labels at 45 degrees that are too close
-  for that go on one line. Not on `ParetoChart`, `ViolinPlot`, `MarimekkoChart`.
+  off the canvas or over other labels. Rotated X labels that are too close for
+  that go on one line. Ones closer than their text is high can still overlap.
 - `WordCloud` centers a word with line breaks in its space. Its later lines ran
   over other words or off the canvas.
 - `ArcDiagram` with `ORIENT_DOWN` draws node labels away from the baseline and
   makes room for them above it and on the right.
+- A `setYAxisRange()` minimum off the interval grid, such as 0.5 with an
+  interval of 1, prints labels 0.5, 1.5, 2.5 instead of 0, 2, 2.
+- A secondary Y-axis title no longer overlaps wide right-axis tick labels.
+- `BubbleChart` keeps its data range when the range is too wide for a double,
+  instead of labelling the axis 0 to 1, and places vertical lines on such an
+  axis.
+- Horizontal `BarChart` value labels sit beyond the bar tip instead of across
+  it, and move inside the bar where there is no room.
+- `PieChart` slice labels follow exploded and variable-radius slices.
+- `PieChart` slice labels and `StockChart` indicator pane names use the
+  `setLabelFont()` size.
+- A `StockChart` with one candle draws it in the middle of the plot under one
+  date label, not across the Y axis.
+- `StockChart` histogram panes, as from `addMACD()`, include zero, so bars that
+  are all positive or all negative keep their height.
+- `Treemap` lays each row along the shorter side. Layouts change: cells are
+  closer to square, and small items are no longer squeezed into thin strips.
+- `CirclePacking` draws fractional values at different sizes instead of giving
+  every value up to 1 the same circle.
+- `NetworkChart` no longer mirrors its layout or places nodes outside a plot
+  under 48 px.
+- `LinearMeter` prints the real value when it is outside the range, not the
+  nearest bound.
+- `PolarChart` draws a series of a single point and its legend entry.
+- With `SVG_TEXT_NATIVE`, a font family such as "Source Sans 3" is quoted, so
+  renderers no longer ignore it.
+- A PNG cut off inside a chunk is rejected instead of making the decoder
+  allocate the chunk's declared size.
+- On 32-bit builds, a float timestamp outside the integer range is rejected
+  instead of converted to a garbage value.
 
 ## [1.9.4] - 2026-12-30
 

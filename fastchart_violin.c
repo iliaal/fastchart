@@ -24,6 +24,7 @@
 #include "fastchart_palette.h"
 #include "fastchart_target.h"
 #include "fastchart_axis.h"
+#include "fastchart_category_labels.h"
 #include "fastchart_text.h"
 #include "fastchart_numeric.h"
 
@@ -83,6 +84,28 @@ int fastchart_violin_render_to_target(fastchart_violin_obj *self, fastchart_targ
     int label_band = (int)(base_size * 1.6);
     int plot_x0 = 40, plot_x1 = W - 16;
     int plot_y0 = top_pad + 8, plot_y1 = H - 12 - label_band;
+    const char *font = fastchart_resolve_font((fastchart_obj *)self, FC_FONT_AXIS);
+    double size = fastchart_resolve_font_size(
+        (fastchart_obj *)self, FC_FONT_AXIS, base_size);
+    bool labels_drawn = self->x_axis_visible && font;
+    if (labels_drawn && self->x_axis_label_angle != 0) {
+        fastchart_rect plot = { plot_x0, plot_y0, plot_x1, plot_y1 };
+        fastchart_rect least = fastchart_category_label_limit(&plot, 10, 10);
+        int stride = (int)self->x_label_stride;
+        /* Less width for the plot puts the labels closer together. */
+        for (int pass = 0; pass < 2; pass++) {
+            fastchart_label_row row = {0};
+            for (int g = 0; g < self->group_count; g += stride) {
+                fastchart_category_label_room(t, (fastchart_obj *)self, font, size,
+                                              self->groups[g].label, (g + 0.5) / self->group_count,
+                                              g + stride < self->group_count ? self->groups[g + stride].label : NULL,
+                                              (g + stride + 0.5) / self->group_count,
+                                              &least, &plot, &row);
+            }
+        }
+        plot_x0 = plot.x0;
+        plot_y1 = plot.y1;
+    }
     fastchart_apply_plot_rect((fastchart_obj *)self,
                               &plot_x0, &plot_y0, &plot_x1, &plot_y1);
     double plot_h = plot_y1 - plot_y0;
@@ -91,14 +114,17 @@ int fastchart_violin_render_to_target(fastchart_violin_obj *self, fastchart_targ
     double col_w = (double)(plot_x1 - plot_x0) / self->group_count;
     double half_max = col_w / 2.0 * 0.85;
 
-    const char *font = fastchart_resolve_font((fastchart_obj *)self, FC_FONT_AXIS);
-    double size = fastchart_resolve_font_size(
-        (fastchart_obj *)self, FC_FONT_AXIS, base_size);
     int label_color = self->axis_label_color >= 0
         ? fastchart_target_color_rgb(t, (int)self->axis_label_color)
         : pal.text;
 
+    int label_y = plot_y1 + (int)(size * 1.1);
+    fastchart_align label_align = FASTCHART_ALIGN_CENTER;
+    fastchart_category_label_anchor(t, (fastchart_obj *)self, font, size,
+                                    plot_y1, &label_y, &label_align);
+
     fastchart_point_t poly[2 * VIOLIN_GRID + 2];
+    fastchart_label_row label_row = {0};
 
     for (int g = 0; g < self->group_count; g++) {
         fastchart_violin_group *grp = &self->groups[g];
@@ -208,10 +234,13 @@ int fastchart_violin_render_to_target(fastchart_violin_obj *self, fastchart_targ
                               pal.text, 2, FASTCHART_DASH_SOLID);
         if (scratch) efree(scratch);
 
-        if (self->x_axis_visible && font && grp->label && g % self->x_label_stride == 0) {
-            fastchart_text_draw(t, font, size, label_color,
-                                (int)cx, plot_y1 + (int)(size * 1.1),
-                                FASTCHART_ALIGN_CENTER, grp->label, NULL, 0);
+        if (labels_drawn && grp->label && g % self->x_label_stride == 0) {
+            int next = g + (int)self->x_label_stride;
+            bool last = next >= self->group_count;
+            fastchart_draw_spaced_x_label(t, (fastchart_obj *)self, font, size, label_color,
+                                          (int)cx, label_y, label_align, grp->label,
+                                          last ? 0 : (int)(col_w * (next - g)),
+                                          last ? NULL : self->groups[next].label, &label_row);
         }
     }
 

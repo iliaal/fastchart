@@ -749,9 +749,23 @@ static int fastchart_bar_render_horizontal(fastchart_bar_obj *self,
                 int x_v = fastchart_x_to_pixel(v, &range, &plot);
                 int y0 = slot_top + s * sub_h;
                 int y_center = y0 + sub_h / 2;
-                int label_x = (v >= 0) ? x_v + 4 : x_v - 4;
-                fastchart_draw_value_label(t, (fastchart_obj *)self, &pal,
-                                           label_x, y_center, v);
+                /* A floating bar does not start at its value: keep the
+                 * label centred over that end. */
+                if (floating) {
+                    int label_x = (v >= 0) ? x_v + 4 : x_v - 4;
+                    fastchart_draw_value_label(t, (fastchart_obj *)self, &pal,
+                                               label_x, y_center, v);
+                    continue;
+                }
+                int gap = 4;
+                if (self->bar_style == FASTCHART_BAR_STYLE_LOLLIPOP) {
+                    int bullet_r = g.draw / 2;
+                    if (bullet_r < 3) bullet_r = 3;
+                    if (bullet_r > 12) bullet_r = 12;
+                    gap += bullet_r;
+                }
+                fastchart_draw_bar_tip_label(t, (fastchart_obj *)self, &pal,
+                                             &plot, x_v, y_center, gap, v);
             }
         }
     }

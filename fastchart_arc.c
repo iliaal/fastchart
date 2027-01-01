@@ -32,6 +32,7 @@ typedef struct {
     char *joined;
     double *offsets;
     int more;        /* how far the last line is right of and below the first */
+    int shift;       /* how far right of its node it goes to fit between others */
     int w, h;
 } arc_label;
 
@@ -42,28 +43,49 @@ static void arc_free_label(arc_label *label)
     memset(label, 0, sizeof(*label));
 }
 
+/* `fit` is that of the label before, and becomes this one's. */
 static void arc_fit_label(fastchart_target_t *t, const char *font, double size,
-                          const char *text, int gap, arc_label *label)
+                          const char *text, const char *next, bool down,
+                          double before, double after, int longest,
+                          fastchart_label_fit *fit, arc_label *label)
 {
     arc_free_label(label);
     label->text = text;
-    int extra = fastchart_extra_lines_height(t, font, size, text), span = extra;
-    if (extra > 0) {
-        if (fastchart_tight_label(45, font, size, text, extra, gap, &label->offsets) > 0) {
-            label->text = label->joined = fastchart_join_lines(text);
-            extra = span = 0;
-        } else if (label->offsets) {
-            span = (int)-label->offsets[0];
-            int n = 1;
-            for (const char *p = text; (p = strchr(p, '\n')) != NULL; p++) n++;
-            for (int i = n - 1; i >= 0; i--) label->offsets[i] -= label->offsets[0];
-        }
+    int extra = fastchart_extra_lines_height(t, font, size, text);
+    fastchart_fit_label(45, font, size, text, extra, longest, down ? 1 : 0,
+                        before, after, next, fit);
+    if (fit->line) {
+        label->text = label->joined = fit->line;
+        extra = 0;
     }
-    label->more = (int)(0.707 * span);
+    if (fit->offsets) {
+        label->offsets = fit->offsets;
+        int n = 1;
+        for (const char *p = text; (p = strchr(p, '\n')) != NULL; p++) n++;
+        for (int i = n - 1; i >= 0; i--) label->offsets[i] -= label->offsets[0];
+    }
+    label->more = (int)(0.707 * fit->span);
+    label->shift = (int)lround(fit->shift / 0.7071);
     if (fastchart_text_measure(t, font, size, label->text, &label->w, &label->h, NULL, 0) != 0) {
         label->text = NULL;
     }
-    label->h += span - extra;
+    label->h += (int)fit->span - extra;
+}
+
+/* How far left of its node, at x, a label below it can go on the canvas. */
+static int arc_room_left(const char *font, double size, const arc_label *label, double x)
+{
+    double room = x;
+    const char *text = label->text;
+    for (int i = 0; text && *text; i++) {
+        size_t len = strcspn(text, "\n");
+        fastchart_ink ink = fastchart_text_ink(font, size, text, len);
+        double down = label->offsets ? label->offsets[i] : 0;
+        room = fmin(room, x - (ink.width + ink.above - down) * 0.7072 - 1);
+        text += len;
+        if (*text) text++;
+    }
+    return room > 0 ? (int)room : 0;
 }
 
 /* How far a label with several lines above its node at x goes up and right to
@@ -73,6 +95,17 @@ static int arc_label_slide(fastchart_target_t *t, const char *font, double size,
 {
     int start = x - label->more - (int)(0.707 * fastchart_text_line_height(t, font, size));
     return label->more > 0 && start < 2 ? 2 - start : 0;
+}
+
+/* How far left of its node, at x, a label with several lines below it starts so
+ * that the last one is inside the right edge. */
+static int arc_held_back(fastchart_target_t *t, const char *font, double size,
+                         const char *text, double x, int W)
+{
+    int extra = text ? fastchart_extra_lines_height(t, font, size, text) : 0;
+    if (extra == 0) return 0;
+    int edge = W - 1 - (int)(0.707 * extra) - fastchart_text_line_height(t, font, size) / 4;
+    return x > edge ? (int)x - edge : 0;
 }
 
 static int arc_node_radius(double incident, double max_incident)
@@ -149,29 +182,57 @@ int fastchart_arc_render_to_target(fastchart_arc_obj *self, fastchart_target_t *
         lines = lines || (self->nodes[i].label && strchr(self->nodes[i].label, '\n'));
     }
     /* Less width for the plot puts the labels closer together. */
-    for (int pass = 0; font && pass < (lines ? 2 : 1); pass++) {
-        int gap = self->node_count > 1 ? (plot_x1 - plot_x0) / (self->node_count - 1) : 0;
+    int least_x1 = 0;
+    for (int pass = 0, old_x1 = 0; font && pass < (lines ? 4 : 1) && plot_x1 != old_x1; pass++) {
+        double gap = self->node_count > 1
+            ? (double)(plot_x1 - plot_x0) / (self->node_count - 1) : 0;
+        bool down = self->orientation == FASTCHART_ARC_ORIENT_DOWN;
+        fastchart_label_fit fit = {0};
+        double before = 0;
+        double base = self->orientation == FASTCHART_ARC_ORIENT_SPLIT
+            ? (plot_y0 + plot_y1) / 2.0 : plot_y1 - label_band;
         for (int i = 0; i < self->node_count; i++) {
-            if (!self->nodes[i].label) continue;
-            /* A larger node pushes its label closer to the one its lines run to. */
-            bool down = self->orientation == FASTCHART_ARC_ORIENT_DOWN;
-            int next = down ? i - 1 : i + 1;
-            int closer = next < 0 || next >= self->node_count ? 0
-                : arc_node_radius(incident[i], max_incident) - arc_node_radius(incident[next], max_incident);
-            if (closer < 0) closer = 0;
-            /* That one's letters can hang lower than the last line of this one. */
-            if (down) closer += (int)ceil(fastchart_text_ink(font, size, "g", 1).below);
-            arc_fit_label(t, font, size, self->nodes[i].label,
-                          gap - closer, &labels[i]);
+            const char *text = self->nodes[i].label;
+            const char *next = i + 1 < self->node_count ? self->nodes[i + 1].label : NULL;
+            int r = arc_node_radius(incident[i], max_incident);
+            double cx = plot_x0 + gap * i, after = 0;
+            if (next) {
+                /* A larger node pushes its label along the baseline, and the
+                 * right edge holds one back. */
+                int pushed = arc_node_radius(incident[i + 1], max_incident) - r;
+                after = gap + (down ? -pushed : pushed);
+                if (!down) {
+                    after += arc_held_back(t, font, size, text, cx, W)
+                        - arc_held_back(t, font, size, next, cx + gap, W);
+                }
+                if (after < 1) after = 1;
+            }
+            if (text) {
+                /* How long it can be on one line. */
+                double longest = down
+                    ? fmin(W - 4 - plot_x0 - ((plot_x1 - plot_x0) / 2.0) * i / self->node_count,
+                           (plot_y1 - plot_y0) * 7 / 8)
+                    : fmin(cx, H - base - r - size * 0.6);
+                longest = longest / 0.7072 - fastchart_text_line_height(t, font, size);
+                arc_fit_label(t, font, size, text, next, down, before, after,
+                              (int)longest, &fit, &labels[i]);
+                if (!down && before == 0 && labels[i].shift < 0) {
+                    int room = arc_room_left(font, size, &labels[i], cx);
+                    if (labels[i].shift < -room) labels[i].shift = -room;
+                }
+            }
+            before = text ? after : 0;
         }
         if (self->orientation != FASTCHART_ARC_ORIENT_DOWN) break;
         /* These labels rise at 45 degrees from their nodes: make room above
          * and to the right, giving up at most half of the plot, or seven eighths
          * of its height for labels with several lines. */
-        int min_x1 = (plot_x0 + plot_x1) / 2;
+        int min_x1 = pass == 0 ? (plot_x0 + plot_x1) / 2 : least_x1;
+        least_x1 = min_x1;
+        old_x1 = plot_x1;
         for (int i = 1; i < self->node_count; i++) {
             if (!labels[i].text) continue;
-            double x1 = plot_x0 + (W - 4 - labels[i].w * 0.7072 - plot_x0)
+            double x1 = plot_x0 + (W - 4 - labels[i].shift - labels[i].w * 0.7072 - plot_x0)
                 * (self->node_count - 1) / i;
             if (x1 < plot_x1) plot_x1 = x1 > min_x1 ? (int)x1 : min_x1;
         }
@@ -277,6 +338,7 @@ int fastchart_arc_render_to_target(fastchart_arc_obj *self, fastchart_target_t *
             /* Later lines run down and to the right. Keep them off the node
              * above a label and inside the right edge below one. */
             int more = labels[i].more;
+            cx += labels[i].shift;
             if (labels_below) {
                 int reach = more + fastchart_text_line_height(t, font, size) / 4;
                 if (more > 0 && cx > W - 1 - reach) cx = W - 1 - reach;

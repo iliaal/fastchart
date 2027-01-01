@@ -25,6 +25,7 @@
 #include "fastchart_palette.h"
 #include "fastchart_target.h"
 #include "fastchart_axis.h"
+#include "fastchart_category_labels.h"
 #include "fastchart_text.h"
 
 /* Derive each slot from the full plot span instead of accumulating a
@@ -129,6 +130,25 @@ int fastchart_pareto_render_to_target(fastchart_pareto_obj *self, fastchart_targ
     int plot_x1 = W - (pct_w > 60 - 14 ? pct_w + 14 : 60);
     int plot_y0 = top_pad;
     int plot_y1 = H - 48;
+    bool labels_drawn = self->x_axis_visible && font;
+    if (labels_drawn && self->x_axis_label_angle != 0) {
+        fastchart_rect plot = { plot_x0, plot_y0, plot_x1, plot_y1 };
+        fastchart_rect least = fastchart_category_label_limit(&plot, self->bar_count, 1);
+        int stride = (int)self->x_label_stride;
+        /* Less width for the plot puts the labels closer together. */
+        for (int pass = 0; pass < 2; pass++) {
+            fastchart_label_row row = { .y_labels = self->y_axis_visible, .y_format = tick_fmt };
+            for (int i = 0; i < self->bar_count; i += stride) {
+                fastchart_category_label_room(t, (fastchart_obj *)self, font, size,
+                                              self->bars[i].label, (i + 0.5) / self->bar_count,
+                                              i + stride < self->bar_count ? self->bars[i + stride].label : NULL,
+                                              (i + stride + 0.5) / self->bar_count,
+                                              &least, &plot, &row);
+            }
+        }
+        plot_x0 = plot.x0;
+        plot_y1 = plot.y1;
+    }
     fastchart_apply_plot_rect((fastchart_obj *)self,
                               &plot_x0, &plot_y0, &plot_x1, &plot_y1);
     if (plot_x1 <= plot_x0 || plot_y1 <= plot_y0) {
@@ -187,6 +207,11 @@ int fastchart_pareto_render_to_target(fastchart_pareto_obj *self, fastchart_targ
             "FastChart\\ParetoChart::draw() canvas is too narrow for the number of bars");
         return -1;
     }
+    int label_y = plot_y1 + (int)(size * 1.4);
+    fastchart_align label_align = FASTCHART_ALIGN_CENTER;
+    fastchart_category_label_anchor(t, (fastchart_obj *)self, font, size,
+                                    plot_y1, &label_y, &label_align);
+    fastchart_label_row label_row = {0};
     for (int i = 0; i < self->bar_count; i++) {
         int bx, right;
         pareto_bar_bounds(plot_x0, plot_x1, i, self->bar_count, &bx, &right);
@@ -199,11 +224,26 @@ int fastchart_pareto_render_to_target(fastchart_pareto_obj *self, fastchart_targ
         fastchart_target_rect(t, bx, by, bar_w, bh, color, 1, 0);
         fastchart_target_rect(t, bx, by, bar_w, bh, pal.border, 0, 1);
 
-        if (self->x_axis_visible && font && self->bars[i].label && i % self->x_label_stride == 0) {
-            fastchart_text_draw(t, font, size, label_color,
-                                bx + bar_w / 2, plot_y1 + (int)(size * 1.4),
-                                FASTCHART_ALIGN_CENTER,
-                                self->bars[i].label, NULL, 0);
+        if (labels_drawn && self->bars[i].label && i % self->x_label_stride == 0) {
+            int next = i + (int)self->x_label_stride, x = bx + bar_w / 2, next_x = x;
+            if (next < self->bar_count) {
+                int nx, nr;
+                pareto_bar_bounds(plot_x0, plot_x1, next, self->bar_count, &nx, &nr);
+                next_x = nx + (nr - nx) / 2;
+            }
+            int angle = (int)self->x_axis_label_angle;
+            int below = 0;
+            if (i == 0 && angle != 0 && self->y_axis_visible) {
+                below = fastchart_first_label_drop(t, (fastchart_obj *)self, tick_fmt, font, size,
+                                                   self->bars[i].label, x - plot_x0);
+                int room = fastchart_label_room_below(t, angle, font, size,
+                                                      self->bars[i].label, label_y);
+                if (below > room) below = room;
+            }
+            fastchart_draw_spaced_x_label(t, (fastchart_obj *)self, font, size, label_color,
+                                          x, label_y + below, label_align, self->bars[i].label,
+                                          next_x - x, next_x > x ? self->bars[next].label : NULL,
+                                          &label_row);
         }
         if (label_font && ((fastchart_obj *)self)->show_values) {
             char *buf = fastchart_format_value_label(

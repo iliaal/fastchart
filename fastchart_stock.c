@@ -49,10 +49,11 @@ int fastchart_stock_render_to_target(fastchart_stock_obj *self, fastchart_target
 
     zend_long t_min = candles[0].ts;
     zend_long t_max = candles[n - 1].ts;
-    /* Widen away from the saturated edge: t_min + 1 is signed overflow
-     * (UB) when every candle sits at ZEND_LONG_MAX. */
+    /* Widen both sides so that a single candle sits in the middle, skipping
+     * the saturated edge: stepping past it is signed overflow (UB). */
     if (t_min == t_max) {
-        if (t_max == ZEND_LONG_MAX) t_min--; else t_max++;
+        if (t_min > ZEND_LONG_MIN) t_min--;
+        if (t_max < ZEND_LONG_MAX) t_max++;
     }
     /* Pad the time domain by half a bar-step on each end so the
      * first and last candles sit inside the plot rect instead of
@@ -158,7 +159,10 @@ int fastchart_stock_render_to_target(fastchart_stock_obj *self, fastchart_target
     }
 
     fastchart_rect plot;
-    fastchart_time_range time_range = { t_min, t_max, 0 };
+    /* The candles are sorted by timestamp. */
+    const zend_long *sole = candles[0].ts == candles[n - 1].ts
+        ? &candles[0].ts : NULL;
+    fastchart_time_range time_range = { t_min, t_max, 0, sole };
     fastchart_axis_ranges ranges = { .y = &yrange, .time = &time_range };
     fastchart_compute_layout_ex((fastchart_obj *)self, t, 1, 1, NULL, 0,
                                 (const char *const *)self->category_labels,
@@ -248,7 +252,8 @@ int fastchart_stock_render_to_target(fastchart_stock_obj *self, fastchart_target
     fastchart_draw_plot_bands(t, (fastchart_obj *)self, &price_pane, &yrange, &pal);
     fastchart_draw_v_plot_bands_time(t, (fastchart_obj *)self, &price_pane,
                                      t_min, t_max, &pal);
-    fastchart_draw_x_axis_time(t, (fastchart_obj *)self, &plot, &pal, t_min, t_max);
+    fastchart_draw_x_axis_time(t, (fastchart_obj *)self, &plot, &pal,
+                               t_min, t_max, sole);
     fastchart_draw_axis_titles(t, (fastchart_obj *)self, &plot, &pal);
 
     /* Candle width: divide the available x-span into (n + 1) cells
@@ -773,7 +778,9 @@ int fastchart_stock_render_to_target(fastchart_stock_obj *self, fastchart_target
      * the opts dict). Drawn as a 2px line; reference line if
      * configured; pane name in the top-left corner. */
     if (n_indicator_panes > 0) {
-        double size = self->font_size > 0 ? self->font_size : FASTCHART_DEFAULT_FONT_SIZE;
+        double base = self->font_size > 0 ? self->font_size : FASTCHART_DEFAULT_FONT_SIZE;
+        double size = fastchart_resolve_font_size(
+            (fastchart_obj *)self, FC_FONT_LABEL, base);
         const char *font = fastchart_resolve_font((fastchart_obj *)self, FC_FONT_LABEL);
 
         for (int slot = 0; slot < n_indicator_panes; slot++) {
@@ -797,6 +804,10 @@ int fastchart_stock_render_to_target(fastchart_stock_obj *self, fastchart_target
                 }
             }
             if (!valid) continue;
+            /* Histogram bars start at 0, so the axis has to reach it. */
+            if (pane->values3 && pane->histogram_third) {
+                fastchart_range_update(0.0, &pmin, &pmax, &valid);
+            }
             if (pane->has_min) pmin = pane->min;
             if (pane->has_max) pmax = pane->max;
 
