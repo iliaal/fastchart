@@ -67,10 +67,12 @@ static inline int fastchart_text_width(fastchart_target_t *t,
     return w;
 }
 
-/* How far the ink of `text`, drawn at (x, y), reaches past its width on each
- * side, in whole pixels: 0 for most upright fonts, more for a slanted one. */
+/* How far the letters of `text` reach past a box of `width` pixels that its
+ * lines are aligned in, on each side. More than 0 mostly in a slanted font,
+ * and less where they end inside. */
 void fastchart_text_overhang(const char *font_path, double font_size,
-                             const char *text, int *out_left, int *out_right);
+                             const char *text, bool align_right, int width,
+                             double *out_left, double *out_right);
 
 /* Height of one line of text in pixels, from ascender to descender. */
 static inline int fastchart_text_line_height(fastchart_target_t *t,

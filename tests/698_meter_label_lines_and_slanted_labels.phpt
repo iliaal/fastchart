@@ -235,7 +235,24 @@ foreach ([-250, -150, -100] as $lean) {
     }
 }
 echo "on its own node: $moved\n";
-/* A long slant may reach over the next node by less than a label would be cut, but not by more. */
+/* No label gets on a node to keep another inside, or for a slant that ends within a longer line. */
+$nodes = fn(SankeyChart $chart) => str_contains(wrong($chart), 'on a box') ? 'on a node' : 'off the nodes';
+echo 'italics: ', is_file($serif) ? $nodes(sankey(827, $serif, 23, ['Source', 'jet fuel tariff', "Industrial use\nPeak tariff"])) : 'off the nodes', ', ',
+    is_file($serif) ? $nodes(sankey(688, $serif, 20, ['Source', 'journal off', 'Customer tariff'])) : 'off the nodes', "\n";
+$moved = 0;
+foreach ([700, 800, 900, 1000] as $lean) {
+    $font = font(__DIR__ . "/698_slanted_short_$lean.ttf", 0, $lean, 'ft');
+    foreach ([10, 14, 18, 22] as $size) {
+        for ($w = 24 * $size; $w <= 900; $w += 2) {
+            foreach ([['Source', 'jet fuel tariff', "Industrial use\nPeak tariff"], ['Source', 'sales off', 'Customer tariff']] as $labels) {
+                if ($nodes(sankey($w, $upright, $size, $labels)) === 'on a node') continue;
+                $moved += wrong(sankey($w, $font, $size, $labels), $size * ($lean - 600) / 750 + 0.5) === 'on a box';
+            }
+        }
+    }
+}
+echo "more than its slant on a node: $moved\n";
+/* Where the slant would put a label on the next node, another is cut as before. */
 foreach ([
     [522, 10, 1100, ['Natural gas imports', 'Gas network', 'Industry']],
     [542, 10, 1100, ['Gas', 'Gas network', 'Residential customers']],
@@ -320,10 +337,12 @@ last line: 0, 0
 520 wide: fine
 498 wide: fine
 1220 wide: fine
-other widths: 0, 0
+other widths: 0, 5
 italics: fine, fine
 on its own node: 0
-522 wide: not cut
+italics: off the nodes, off the nodes
+more than its slant on a node: 0
+522 wide: cut
 542 wide: cut
-410 wide: not cut
+410 wide: cut
 616 wide: cut
