@@ -67,6 +67,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `LinearMeter` prints the real value when it is outside the range, not the
   nearest bound.
 - `PolarChart` draws a series of a single point and its legend entry.
+- With `SVG_TEXT_NATIVE`, a font family such as "Source Sans 3" is quoted, so
+  renderers no longer ignore it.
 
 ## [1.9.4] - 2026-12-30
 
