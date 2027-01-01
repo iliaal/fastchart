@@ -69,6 +69,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `PolarChart` draws a series of a single point and its legend entry.
 - With `SVG_TEXT_NATIVE`, a font family such as "Source Sans 3" is quoted, so
   renderers no longer ignore it.
+- A PNG cut off inside a chunk is rejected instead of making the decoder
+  allocate the chunk's declared size.
 
 ## [1.9.4] - 2026-12-30
 
