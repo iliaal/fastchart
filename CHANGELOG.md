@@ -54,6 +54,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `PieChart` slice labels follow exploded and variable-radius slices.
 - `PieChart` slice labels and `StockChart` indicator pane names use the
   `setLabelFont()` size.
+- A `StockChart` with one candle draws it in the middle of the plot under one
+  date label, not across the Y axis.
 
 ## [1.9.4] - 2026-12-30
 

@@ -2829,6 +2829,13 @@ static int time_axis_ticks(const fastchart_obj *chart,
         return n;
     }
 
+    /* A range of a second or two, as around a single candle, would repeat
+     * one label across the axis. */
+    if ((double)t_max - (double)t_min <= 2.0) {
+        ticks[0] = t_min + (t_max - t_min) / 2;
+        return 1;
+    }
+
     /* Rotated labels are narrower so they can pack more densely. */
     const int N = (chart->x_axis_label_angle == 0) ? 5 : 8;
     for (int i = 0; i < N; i++) {

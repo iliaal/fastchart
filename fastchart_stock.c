@@ -49,10 +49,11 @@ int fastchart_stock_render_to_target(fastchart_stock_obj *self, fastchart_target
 
     zend_long t_min = candles[0].ts;
     zend_long t_max = candles[n - 1].ts;
-    /* Widen away from the saturated edge: t_min + 1 is signed overflow
-     * (UB) when every candle sits at ZEND_LONG_MAX. */
+    /* Widen both sides so that a single candle sits in the middle, skipping
+     * the saturated edge: stepping past it is signed overflow (UB). */
     if (t_min == t_max) {
-        if (t_max == ZEND_LONG_MAX) t_min--; else t_max++;
+        if (t_min > ZEND_LONG_MIN) t_min--;
+        if (t_max < ZEND_LONG_MAX) t_max++;
     }
     /* Pad the time domain by half a bar-step on each end so the
      * first and last candles sit inside the plot rect instead of
