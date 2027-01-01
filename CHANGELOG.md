@@ -45,6 +45,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   makes room for them above it and on the right.
 - A `setYAxisRange()` minimum off the interval grid, such as 0.5 with an
   interval of 1, prints labels 0.5, 1.5, 2.5 instead of 0, 2, 2.
+- A secondary Y-axis title no longer overlaps wide right-axis tick labels.
 
 ## [1.9.4] - 2026-12-30
 

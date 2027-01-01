@@ -554,10 +554,23 @@ void fastchart_compute_layout_ex(fastchart_obj *chart, fastchart_target_t *t,
     /* Secondary Y axis: mirror the left-side reservation on the
      * right edge. */
     if (labels_drawn && has_y_axis && chart->secondary_y && probe_ok) {
-        right += fastchart_tick_label_width(
-                     t, chart, axis_font, axis_size, chart->y_axis_label_format,
-                     labeled.y2, probe_w)
-               + tick_mark_len + y_label_pad;
+        int y2_w = fastchart_tick_label_width(
+            t, chart, axis_font, axis_size, chart->y_axis_label_format,
+            labeled.y2, probe_w);
+        int th;
+        /* The rotated title shares this strip with the tick labels. The
+         * sample width usually leaves it room: widen only when it does not. */
+        if (chart->y_axis_title2 && ZSTR_LEN(chart->y_axis_title2) > 0
+            && fastchart_text_measure(t, axis_font, axis_title_size,
+                                      ZSTR_VAL(chart->y_axis_title2),
+                                      NULL, &th, NULL, 0) == 0) {
+            int used = fastchart_tick_label_width(
+                           t, chart, axis_font, axis_size,
+                           chart->y_axis_label_format, labeled.y2, 0)
+                     + th + (int)(8 * dpi_scale + 0.5);
+            if (used > y2_w) y2_w = used;
+        }
+        right += y2_w + tick_mark_len + y_label_pad;
     } else if (labels_drawn && has_y_axis && has_x_axis && probe_ok
                && left > right * 2) {
         /* Anchor right margin at left / 2 (visual 2:1 ratio of left to
