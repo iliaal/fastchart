@@ -49,6 +49,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `BubbleChart` keeps its data range when the range is too wide for a double,
   instead of labelling the axis 0 to 1, and places vertical lines on such an
   axis.
+- Horizontal `BarChart` value labels sit beyond the bar tip instead of across
+  it, and move inside the bar where there is no room.
 
 ## [1.9.4] - 2026-12-30
 

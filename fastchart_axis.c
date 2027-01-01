@@ -2202,6 +2202,39 @@ void fastchart_draw_value_label(fastchart_target_t *t, fastchart_obj *chart,
     efree(buf);
 }
 
+void fastchart_draw_bar_tip_label(fastchart_target_t *t, fastchart_obj *chart,
+                                  const fastchart_palette *pal,
+                                  const fastchart_rect *plot,
+                                  int x_tip, int y, int gap, double value)
+{
+    if (!chart->show_values) return;
+    if (!isfinite(value)) return;
+    const char *font = fastchart_resolve_font(chart, FC_FONT_LABEL);
+    if (!font) return;
+    double base = chart->font_size > 0 ? chart->font_size : FASTCHART_DEFAULT_FONT_SIZE;
+    double size = fastchart_resolve_font_size(chart, FC_FONT_LABEL, base * 0.85);
+
+    const char *fmt = chart->value_format ? ZSTR_VAL(chart->value_format) : "%g";
+    char *buf = fastchart_format_value_label(t, chart, fmt, value);
+    if (!buf) return;
+
+    /* Beyond the tip, or inside the bar when that would leave the canvas or
+     * run into the category labels. */
+    int W, H;
+    fastchart_target_get_dims(t, &W, &H);
+    int w = fastchart_text_width(t, font, size, buf);
+    bool rightwards = value >= 0;
+    if (rightwards ? x_tip + gap + w > W - 2 : x_tip - gap - w < plot->x0) {
+        rightwards = !rightwards;
+    }
+    fastchart_text_draw(t, font, size, pal->text,
+                        rightwards ? x_tip + gap : x_tip - gap,
+                        y + (int)(size * 0.35 * chart_dpi_scale(chart, t)),
+                        rightwards ? FASTCHART_ALIGN_LEFT : FASTCHART_ALIGN_RIGHT,
+                        buf, NULL, 0);
+    efree(buf);
+}
+
 /* Resolve an overlay's stroke color: an explicit color if the caller
  * set one, else the rotating palette index derived from `slot`.
  * Returns a target color handle. */

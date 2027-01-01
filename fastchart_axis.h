@@ -444,6 +444,13 @@ void fastchart_draw_value_label(fastchart_target_t *t, fastchart_obj *chart,
                                 const fastchart_palette *pal,
                                 int x, int y, double value);
 
+/* Value label of a horizontal bar whose tip is at (x_tip, y), `gap` pixels
+ * past the tip. */
+void fastchart_draw_bar_tip_label(fastchart_target_t *t, fastchart_obj *chart,
+                                  const fastchart_palette *pal,
+                                  const fastchart_rect *plot,
+                                  int x_tip, int y, int gap, double value);
+
 /* Per-render label channels, each holding FASTCHART_MAX_RENDER_TEXT_BYTES:
  * ELEMENT for labels drawn once per data point, cell, slice, or category;
  * TICK for axis tick labels produced by an application-supplied format.
