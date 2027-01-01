@@ -159,7 +159,10 @@ int fastchart_stock_render_to_target(fastchart_stock_obj *self, fastchart_target
     }
 
     fastchart_rect plot;
-    fastchart_time_range time_range = { t_min, t_max, 0 };
+    /* The candles are sorted by timestamp. */
+    const zend_long *sole = candles[0].ts == candles[n - 1].ts
+        ? &candles[0].ts : NULL;
+    fastchart_time_range time_range = { t_min, t_max, 0, sole };
     fastchart_axis_ranges ranges = { .y = &yrange, .time = &time_range };
     fastchart_compute_layout_ex((fastchart_obj *)self, t, 1, 1, NULL, 0,
                                 (const char *const *)self->category_labels,
@@ -249,7 +252,8 @@ int fastchart_stock_render_to_target(fastchart_stock_obj *self, fastchart_target
     fastchart_draw_plot_bands(t, (fastchart_obj *)self, &price_pane, &yrange, &pal);
     fastchart_draw_v_plot_bands_time(t, (fastchart_obj *)self, &price_pane,
                                      t_min, t_max, &pal);
-    fastchart_draw_x_axis_time(t, (fastchart_obj *)self, &plot, &pal, t_min, t_max);
+    fastchart_draw_x_axis_time(t, (fastchart_obj *)self, &plot, &pal,
+                               t_min, t_max, sole);
     fastchart_draw_axis_titles(t, (fastchart_obj *)self, &plot, &pal);
 
     /* Candle width: divide the available x-span into (n + 1) cells

@@ -2738,6 +2738,7 @@ void fastchart_draw_text_annotations(fastchart_target_t *t, fastchart_obj *chart
  * they follow setDateAxisStride(), which also picks the label format. */
 static int time_axis_ticks(const fastchart_obj *chart,
                            zend_long t_min, zend_long t_max,
+                           const zend_long *sole,
                            zend_long ticks[TIME_AXIS_MAX_TICKS], bool *calendar)
 {
     /* Calendar-aware stride: emit ticks at unit boundaries (week
@@ -2829,15 +2830,16 @@ static int time_axis_ticks(const fastchart_obj *chart,
         return n;
     }
 
-    /* A range of a second or two, as around a single candle, would repeat
-     * one label across the axis. */
-    if ((double)t_max - (double)t_min <= 2.0) {
-        ticks[0] = t_min + (t_max - t_min) / 2;
+    /* The range around a single timestamp is a second wide on each side,
+     * so evenly spaced ticks would repeat its label across the axis. */
+    if (sole) {
+        ticks[0] = *sole;
         return 1;
     }
 
     /* Rotated labels are narrower so they can pack more densely. */
     const int N = (chart->x_axis_label_angle == 0) ? 5 : 8;
+    int n = 0;
     for (int i = 0; i < N; i++) {
         /* Cast each side to double before subtracting (see comment
          * in fastchart_x_time_to_pixel). The intermediate is clamped
@@ -2847,9 +2849,10 @@ static int time_axis_ticks(const fastchart_obj *chart,
         double ts_d = (double)t_min + dt * (double)i / (double)(N - 1);
         if (ts_d < (double)ZEND_LONG_MIN) ts_d = (double)ZEND_LONG_MIN;
         else if (ts_d > FASTCHART_LONG_MAX_AS_DOUBLE) ts_d = FASTCHART_LONG_MAX_AS_DOUBLE;
-        ticks[i] = (zend_long)ts_d;
+        /* A range of a few seconds has fewer timestamps than ticks. */
+        if (n == 0 || ticks[n - 1] != (zend_long)ts_d) ticks[n++] = (zend_long)ts_d;
     }
-    return N;
+    return n;
 }
 
 /* Text of one time axis tick: `fallback`, or an allocated string the caller
@@ -2895,7 +2898,8 @@ static int time_axis_margins(fastchart_target_t *t, const fastchart_obj *chart,
     int widest = 0;
     zend_long ticks[TIME_AXIS_MAX_TICKS];
     bool calendar;
-    int n = time_axis_ticks(chart, range->min, range->max, ticks, &calendar);
+    int n = time_axis_ticks(chart, range->min, range->max, range->sole,
+                            ticks, &calendar);
     /* The drawer formats these labels again and pays for them then. */
     fastchart_label_budget budget = t->tick_labels;
     for (int i = 0; i < n; i++) {
@@ -2932,7 +2936,8 @@ static int time_axis_margins(fastchart_target_t *t, const fastchart_obj *chart,
 void fastchart_draw_x_axis_time(fastchart_target_t *t, fastchart_obj *chart,
                                 const fastchart_rect *plot,
                                 const fastchart_palette *pal,
-                                zend_long t_min, zend_long t_max)
+                                zend_long t_min, zend_long t_max,
+                                const zend_long *sole)
 {
     if (!chart->x_axis_visible) return;
     fastchart_target_line(t, plot->x0, plot->y1, plot->x1, plot->y1,
@@ -2973,7 +2978,7 @@ void fastchart_draw_x_axis_time(fastchart_target_t *t, fastchart_obj *chart,
 
     zend_long ticks[TIME_AXIS_MAX_TICKS];
     bool calendar;
-    int n = time_axis_ticks(chart, t_min, t_max, ticks, &calendar);
+    int n = time_axis_ticks(chart, t_min, t_max, sole, ticks, &calendar);
     for (int i = 0; i < n; i++) {
         int x = fastchart_x_time_to_pixel(plot, ticks[i], t_min, t_max);
         if (draw_points) {

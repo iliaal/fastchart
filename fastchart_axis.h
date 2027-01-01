@@ -51,6 +51,7 @@ typedef struct {
 typedef struct {
     zend_long min, max;
     int left_pad;
+    const zend_long *sole; /* the data's only timestamp, else NULL */
 } fastchart_time_range;
 
 /* Axes whose tick labels the layout makes room for. A NULL member is an
@@ -295,7 +296,8 @@ void fastchart_draw_x_axis_categorical(fastchart_target_t *t, fastchart_obj *cha
 void fastchart_draw_x_axis_time(fastchart_target_t *t, fastchart_obj *chart,
                                 const fastchart_rect *plot,
                                 const fastchart_palette *pal,
-                                zend_long t_min, zend_long t_max);
+                                zend_long t_min, zend_long t_max,
+                                const zend_long *sole);
 
 /* Compute the X-pixel center of category `idx` of `n` total. */
 int fastchart_x_categorical_center(const fastchart_rect *plot, int idx, int n);
