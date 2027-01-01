@@ -66,6 +66,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   under 48 px.
 - `LinearMeter` prints the real value when it is outside the range, not the
   nearest bound.
+- `PolarChart` draws a series of a single point and its legend entry.
 
 ## [1.9.4] - 2026-12-30
 
