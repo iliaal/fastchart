@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `SunburstChart::setHierarchy()` stops copying nodes after a deferred PHP
   memory-limit error and preserves the previously committed hierarchy.
+- `Treemap::setItems()` and `Funnel::setStages()` stop after a deferred PHP
+  memory-limit error and preserve the previously committed data.
 - Rendering a stroke to PNG, JPEG or WebP no longer releases a buffer twice
   when the system runs out of memory while the stroke's outline grows.
 - `Chart::svgToPng()`, `svgToJpeg()` and `svgToWebp()` no longer take quadratic
