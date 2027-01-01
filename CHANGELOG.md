@@ -71,6 +71,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   renderers no longer ignore it.
 - A PNG cut off inside a chunk is rejected instead of making the decoder
   allocate the chunk's declared size.
+- On 32-bit builds, a float timestamp outside the integer range is rejected
+  instead of converted to a garbage value.
 
 ## [1.9.4] - 2026-12-30
 

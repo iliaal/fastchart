@@ -23,11 +23,12 @@
 /* (double)ZEND_LONG_MAX rounds UP to 2^63 because LONG_MAX (2^63 - 1) is
  * not representable in IEEE-754 binary64. Casting that double back to
  * zend_long is undefined behaviour per Annex F.4. Use this constant (the
- * largest double <= LONG_MAX, exactly 2^63 - 1024) whenever a double is
- * being clamped or range-checked before a (zend_long) cast.
+ * largest double <= LONG_MAX, exactly 2^63 - 1024; 2^31 - 1 where zend_long
+ * is 32 bits) whenever a double is being clamped or range-checked before
+ * a (zend_long) cast.
  * (double)ZEND_LONG_MIN = -2^63 IS exactly representable and round-
  * trips cleanly, so the lower bound stays (double)ZEND_LONG_MIN. */
-#define FASTCHART_LONG_MAX_AS_DOUBLE 9223372036854774784.0
+#define FASTCHART_LONG_MAX_AS_DOUBLE (SIZEOF_ZEND_LONG == 4 ? 2147483647.0 : 9223372036854774784.0)
 
 typedef struct {
     int x0, y0;     /* top-left of plot area, inclusive */
