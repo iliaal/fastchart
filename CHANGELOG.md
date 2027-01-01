@@ -38,7 +38,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   line breaks. 1.9.4 cut such labels, and the value's later lines were drawn on
   the bar. A canvas too short for all rows can still overlap or cut them.
 - `SankeyChart` counts the slant of an italic label font, so 1.9.4's column move
-  no longer puts a label on the next node, or leaves it cut at an edge.
+  no longer leaves a label on the next node, or cut at an edge, where there is
+  room for both.
 - `renderToFile()` no longer leaks the staging file name when the final link
   over an existing destination fails.
 - On Linux without `/proc`, as in some chroots, `renderToFile()` no longer

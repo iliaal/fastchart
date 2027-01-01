@@ -105,6 +105,19 @@ echo "-- one line stays where it was\n";
 $value = fn(Chart $chart) => preg_match('/y="(\d+)"[^>]*text-anchor="middle"[^>]*>75</', $chart->setSvgTextMode(Chart::SVG_TEXT_NATIVE)->renderSvg(), $m) ? (int)$m[1] : 0;
 echo $bar(meter(200, '%.0f'))[0] - $value(meter(200, '%.0f')), ' ', $bar(bullet(200, '%.0f'))[0] - $value(bullet(200, '%.0f')), "\n";
 
+echo "-- blank lines at the end of a format take no room\n";
+foreach (["%.0f\n" => '%.0f', "%.0f\n \n" => '%.0f', "%.0f\nkg\n" => "%.0f\nkg"] as $blank => $format) {
+    $moved = 0;
+    for ($h = 62; $h <= 200; $h += 2) {
+        foreach (['', 'Load'] as $title) {
+            foreach ([fn($f) => meter($h, $f, $title), fn($f) => bullet($h, $f, null, $title), fn($f) => bullet($h, $f, 50, $title)] as $make) {
+                $moved += $bar($make($blank)) !== $bar($make($format));
+            }
+        }
+    }
+    echo "$moved moved\n";
+}
+
 echo "-- setPlotRect() is followed as given\n";
 echo implode(' ', $bar(meter(200)->setPlotRect(10, 60, 390, 90))), "\n", implode(' ', $bar(bullet(200, "%.0f\nkg", 50)->setPlotRect(10, 60, 390, 90))), "\n";
 
@@ -205,6 +218,23 @@ foreach ([650, 700, 750, 800] as $lean) {
     }
 }
 echo "other widths: $cut, $moved\n";
+/* A label whose first letter leans left stays off its own node too: in italics, and here. */
+$serif22 = fn($labels) => is_file($serif) ? wrong(sankey(744, $serif, 22, $labels)) : 'fine';
+echo 'italics: ', $serif22(['Source', 'journal off', 'Customer tariff']), ', ', $serif22(['Customer tariff', 'journal off', 'Source']), "\n";
+$moved = 0;
+foreach ([-250, -150, -100] as $lean) {
+    $font = font(__DIR__ . "/698_slanted_both_$lean.ttf", $lean, 600 - $lean, 'jf');
+    foreach ([10, 14, 18, 22, 26] as $size) {
+        if ($size * -$lean / 750 > 5) continue; // on its node with the usual gap
+        for ($w = 38 * $size; $w <= 900; $w += 3) {
+            foreach ([['Source', 'journal off', 'Industry'], ['Customer tariff', 'journal off', 'Output']] as $labels) {
+                $chart = sankey($w, $font, $size, $labels);
+                $moved += ink($chart)[1][0] < boxes($chart)[1][2];
+            }
+        }
+    }
+}
+echo "on its own node: $moved\n";
 /* A long slant may reach over the next node by less than a label would be cut, but not by more. */
 foreach ([
     [522, 10, 1100, ['Natural gas imports', 'Gas network', 'Industry']],
@@ -269,6 +299,10 @@ bullet with a target with a title: 0 cut
 meter: 0, 0, yes
 -- one line stays where it was
 16 6
+-- blank lines at the end of a format take no room
+0 moved
+0 moved
+0 moved
 -- setPlotRect() is followed as given
 60 391 91
 60 391 91
@@ -286,8 +320,10 @@ last line: 0, 0
 520 wide: fine
 498 wide: fine
 1220 wide: fine
-other widths: 0, 2
+other widths: 0, 0
+italics: fine, fine
+on its own node: 0
 522 wide: not cut
-542 wide: not cut
+542 wide: cut
 410 wide: not cut
 616 wide: cut

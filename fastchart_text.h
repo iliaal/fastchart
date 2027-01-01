@@ -81,13 +81,18 @@ static inline int fastchart_text_line_height(fastchart_target_t *t,
     return h;
 }
 
-/* How far the last line's baseline is below the first one: 0 for one line. */
+/* How far the last line's baseline is below the first one: 0 for one line.
+ * Blank lines at the end don't count. */
 static inline int fastchart_text_later_lines(fastchart_target_t *t,
     const char *font_path, double font_size, const char *text)
 {
     int h = 0;
-    if (!text || !strchr(text, '\n')) return 0;
-    fastchart_text_measure(t, font_path, font_size, text, NULL, &h, NULL, 0);
+    size_t len = text ? strlen(text) : 0;
+    while (len > 0 && strchr(" \t\r\n", text[len - 1])) len--;
+    if (len == 0 || !memchr(text, '\n', len)) return 0;
+    char *lines = estrndup(text, len);
+    fastchart_text_measure(t, font_path, font_size, lines, NULL, &h, NULL, 0);
+    efree(lines);
     h -= fastchart_text_line_height(t, font_path, font_size);
     return h > 0 ? h : 0;
 }

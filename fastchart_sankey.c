@@ -180,6 +180,29 @@ static void fastchart_sankey_node_pos(const sankey_node_layout *n,
 /* A label with a slant can be this much closer to its node. */
 #define SANKEY_SLANT_SHIFT 4
 
+/* How far label i moves towards its node when its slant reaches `over` pixels
+ * over something on its other side: not so far that its first letters, which
+ * can lean out on the left, are on a node or a label there. */
+static int fastchart_sankey_label_shift(const fastchart_sankey_obj *self,
+    const char *font, double size, const fastchart_box *boxes, int i, int over)
+{
+    if (over <= 0 || over == INT_MAX) return 0;
+    int n = self->node_count, most = SANKEY_SLANT_SHIFT, left, right;
+    fastchart_text_overhang(font, size, self->nodes[i].label, &left, &right);
+    fastchart_box label = boxes[n + i];
+    label.x0 -= most + left + 1;    /* rounded down */
+    label.y0 -= 2;
+    label.y1 += 2;
+    for (int j = 0; j < 2 * n; j++) {
+        if (j == n + i || boxes[j].x0 >= boxes[n + i].x0
+            || !fastchart_boxes_overlap(&label, &boxes[j])) continue;
+        int room = SANKEY_SLANT_SHIFT - (boxes[j].x1 - label.x0);
+        if (room < most) most = room;
+    }
+    if (over < most) return over + 1;
+    return most > 0 ? most : 0;
+}
+
 /* The node rectangles, then the labels without their slant. */
 static fastchart_box *fastchart_sankey_boxes(const fastchart_sankey_obj *self,
     fastchart_target_t *t, const sankey_node_layout *L, const char *font,
@@ -207,7 +230,7 @@ static int fastchart_sankey_slant_overlap(const fastchart_sankey_obj *self,
     int n = self->node_count, worst = 0, left, right;
     fastchart_text_overhang(font, size, self->nodes[i].label, &left, &right);
     fastchart_box label = boxes[n + i];
-    label.x1 += right;
+    if (right > 0) label.x1 += ++right;    /* it's rounded down */
     for (int j = -1; j < 2 * n; j++) {
         const fastchart_box *other = j < 0 ? title : &boxes[j];
         if (j == i || j == n + i || !fastchart_boxes_overlap(&label, other)) continue;
@@ -276,6 +299,7 @@ static void fastchart_sankey_check_labels(const fastchart_sankey_obj *self,
         if (label->x1 + right - W > *cut) *cut = label->x1 + right - W;
         int reach = fastchart_boxes_overlap(title, &boxes[i]) ? INT_MAX
             : fastchart_sankey_slant_overlap(self, font, size, boxes, i, title);
+        reach -= fastchart_sankey_label_shift(self, font, size, boxes, i, reach);
         if (reach > *over) *over = reach;
     }
     efree(boxes);
@@ -284,28 +308,27 @@ static void fastchart_sankey_check_labels(const fastchart_sankey_obj *self,
 /* Widen the side margins until the labels left of the first column and
  * right of the others end inside the canvas. Leaves the plot alone when
  * that would take it below a quarter of the canvas width, or leave a label
- * on another column or on the title. The slant of a label may still reach over
- * one of these by fewer pixels than a label is cut now. Where it would reach
- * further, the margins only hold the labels without their slant. */
+ * on another column or on the title. The margins also hold the slant of the
+ * labels, unless that puts the slant of one over one of these by as many
+ * pixels as it is cut by otherwise. */
 static void fastchart_sankey_fit_labels(const fastchart_sankey_obj *self,
     fastchart_target_t *t, const sankey_node_layout *L, int n_layers,
     const char *font, double size, int W, const fastchart_box *title,
     int *plot_x0, int *plot_x1)
 {
-    int cut_now, over_now;
+    int from_x0 = *plot_x0, from_x1 = *plot_x1, cut_now, over;
     fastchart_sankey_check_labels(self, t, L, n_layers, font, size, W, title,
-                                  *plot_x0, *plot_x1, &cut_now, &over_now);
-    for (int slanted = 1; slanted >= 0; slanted--) {
-        int x0 = *plot_x0, x1 = *plot_x1, cut, over;
+                                  *plot_x0, *plot_x1, &cut_now, &over);
+    for (int slanted = 0; slanted < 2; slanted++) {
+        int x0 = from_x0, x1 = from_x1, cut;
         if (!fastchart_sankey_margins(self, t, L, n_layers, font, size, W,
                                       slanted, &x0, &x1)) continue;
         fastchart_sankey_check_labels(self, t, L, n_layers, font, size, W, title,
                                       x0, x1, &cut, &over);
-        if (slanted ? over > SANKEY_SLANT_SHIFT && over - SANKEY_SLANT_SHIFT >= cut_now
-                    : over == INT_MAX) continue;
+        if (over == INT_MAX || (slanted && over > 0 && over >= cut_now)) continue;
         *plot_x0 = x0;
         *plot_x1 = x1;
-        return;
+        cut_now = cut;
     }
 }
 
@@ -547,9 +570,7 @@ int fastchart_sankey_render_to_target(fastchart_sankey_obj *self, fastchart_targ
             if (boxes && L[i].layer > 0) {
                 /* Off the next node, if only its slant is on it. */
                 int over = fastchart_sankey_slant_overlap(self, font, size, boxes, i, &title);
-                if (over > 0 && over < INT_MAX) {
-                    label_x -= over < SANKEY_SLANT_SHIFT ? over + 1 : SANKEY_SLANT_SHIFT;
-                }
+                label_x -= fastchart_sankey_label_shift(self, font, size, boxes, i, over);
             }
             fastchart_text_draw(t, font, size, pal.text, label_x, label_y,
                                 L[i].layer == 0 ? FASTCHART_ALIGN_RIGHT : FASTCHART_ALIGN_LEFT,
