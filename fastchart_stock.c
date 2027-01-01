@@ -773,7 +773,9 @@ int fastchart_stock_render_to_target(fastchart_stock_obj *self, fastchart_target
      * the opts dict). Drawn as a 2px line; reference line if
      * configured; pane name in the top-left corner. */
     if (n_indicator_panes > 0) {
-        double size = self->font_size > 0 ? self->font_size : FASTCHART_DEFAULT_FONT_SIZE;
+        double base = self->font_size > 0 ? self->font_size : FASTCHART_DEFAULT_FONT_SIZE;
+        double size = fastchart_resolve_font_size(
+            (fastchart_obj *)self, FC_FONT_LABEL, base);
         const char *font = fastchart_resolve_font((fastchart_obj *)self, FC_FONT_LABEL);
 
         for (int slot = 0; slot < n_indicator_panes; slot++) {

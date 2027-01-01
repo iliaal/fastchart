@@ -51,6 +51,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   axis.
 - Horizontal `BarChart` value labels sit beyond the bar tip instead of across
   it, and move inside the bar where there is no room.
+- `PieChart` slice labels follow exploded and variable-radius slices.
+- `PieChart` slice labels and `StockChart` indicator pane names use the
+  `setLabelFont()` size.
 
 ## [1.9.4] - 2026-12-30
 
