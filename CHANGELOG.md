@@ -64,6 +64,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   every value up to 1 the same circle.
 - `NetworkChart` no longer mirrors its layout or places nodes outside a plot
   under 48 px.
+- `LinearMeter` prints the real value when it is outside the range, not the
+  nearest bound.
 
 ## [1.9.4] - 2026-12-30
 

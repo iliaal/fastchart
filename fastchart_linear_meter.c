@@ -97,7 +97,9 @@ int fastchart_linear_meter_render_to_target(fastchart_linear_meter_obj *self, fa
             ? ZSTR_VAL(self->meter_value_format) : "%.0f";
         min_buf = fastchart_format_double_label(fmt, mn);
         max_buf = fastchart_format_double_label(fmt, mx);
-        val_buf = fastchart_format_double_label(fmt, v);
+        /* The readout shows the real value; only the marker stops at the
+         * ends of the range. */
+        val_buf = fastchart_format_double_label(fmt, self->meter_value);
     }
     /* Move the bar where its labels, placed further down, would run off
      * the canvas or into the title. */
