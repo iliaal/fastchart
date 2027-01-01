@@ -1542,6 +1542,22 @@ static char *format_tick_label(double value, const fastchart_value_range *range)
             if (fabs(scaled - round(scaled)) <= eps) break;
             decimals++;
         }
+        /* A forced minimum can put the ticks off the step's grid, as in
+         * 0.5, 1.5, 2.5, so they need their own decimals too. The second
+         * term of the tolerance covers the drift of adding up the step. */
+        double largest = 0.0;
+        for (int i = 0; i < range->n_ticks; i++) {
+            largest = fmax(largest, fabs(range->ticks[i]));
+        }
+        for (int i = 0; i < range->n_ticks; i++) {
+            while (decimals < 6) {
+                double unit = pow(10.0, decimals);
+                double scaled = range->ticks[i] * unit;
+                double eps = (1e-9 * step + 64.0 * DBL_EPSILON * largest) * unit;
+                if (fabs(scaled - round(scaled)) <= eps) break;
+                decimals++;
+            }
+        }
     }
     return fastchart_format_double_label(formats[decimals], value);
 }

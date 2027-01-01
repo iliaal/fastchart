@@ -43,6 +43,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   missing values, as linear interpolation does.
 - `ArcDiagram` with `ORIENT_DOWN` draws node labels away from the baseline and
   makes room for them above it and on the right.
+- A `setYAxisRange()` minimum off the interval grid, such as 0.5 with an
+  interval of 1, prints labels 0.5, 1.5, 2.5 instead of 0, 2, 2.
 
 ## [1.9.4] - 2026-12-30
 
