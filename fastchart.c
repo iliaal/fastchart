@@ -11408,19 +11408,14 @@ ZEND_METHOD(FastChart_Treemap, setItems)
         RETURN_THROWS();
     }
 
-    if (self->items) {
-        for (int i = 0; i < self->item_count; i++) {
-            if (self->items[i].label) efree(self->items[i].label);
-        }
-        efree(self->items);
-        self->items = NULL;
-        self->item_count = 0;
-    }
     if (n == 0) {
+        fastchart_treemap_release_extras(self);
         RETURN_ZVAL(ZEND_THIS, 1, 0);
     }
 
+    /* Keep the previous items until the replacement is complete. */
     fastchart_treemap_item *parsed = ecalloc((size_t)n, sizeof(*parsed));
+    if (fastchart_oom_pending()) goto oom_fail;
     int idx = 0;
 
     zval *entry;
@@ -11447,6 +11442,7 @@ ZEND_METHOD(FastChart_Treemap, setItems)
             if (memchr(s, 0, len) == NULL && len > 0 &&
                 len <= FASTCHART_MAX_TEXT_BYTES) {
                 parsed[idx].label = emalloc(len + 1);
+                if (fastchart_oom_pending()) goto oom_fail;
                 memcpy(parsed[idx].label, s, len);
                 parsed[idx].label[len] = '\0';
             }
@@ -11459,6 +11455,7 @@ ZEND_METHOD(FastChart_Treemap, setItems)
         idx++;
     } ZEND_HASH_FOREACH_END();
 
+    fastchart_treemap_release_extras(self);
     if (idx == 0) {
         efree(parsed);
         RETURN_ZVAL(ZEND_THIS, 1, 0);
@@ -11466,6 +11463,14 @@ ZEND_METHOD(FastChart_Treemap, setItems)
     self->items = parsed;
     self->item_count = idx;
     RETURN_ZVAL(ZEND_THIS, 1, 0);
+
+oom_fail:
+    /* The zeroed array also owns the label allocated in the current row. */
+    for (int k = 0; k < n; k++) {
+        if (parsed[k].label) efree(parsed[k].label);
+    }
+    efree(parsed);
+    return;
 }
 
 ZEND_METHOD(FastChart_Treemap, setShowLabels)
@@ -11517,6 +11522,7 @@ ZEND_METHOD(FastChart_Funnel, setStages)
     /* Parse into a temp so a strict-mode rejection leaves the existing
      * chart state untouched (mirrors the series setters). */
     fastchart_funnel_stage *parsed = ecalloc((size_t)n, sizeof(*parsed));
+    if (fastchart_oom_pending()) goto oom_fail;
     int idx = 0;
     const char *strict_err = NULL;
     zval *entry;
@@ -11551,6 +11557,7 @@ ZEND_METHOD(FastChart_Funnel, setStages)
             if (len > 0 && memchr(s, 0, len) == NULL &&
                 len <= FASTCHART_MAX_TEXT_BYTES) {
                 parsed[idx].label = emalloc(len + 1);
+                if (fastchart_oom_pending()) goto oom_fail;
                 memcpy(parsed[idx].label, s, len);
                 parsed[idx].label[len] = '\0';
             }
@@ -11585,6 +11592,13 @@ ZEND_METHOD(FastChart_Funnel, setStages)
     self->stages = parsed;
     self->stage_count = idx;
     RETURN_ZVAL(ZEND_THIS, 1, 0);
+
+oom_fail:
+    for (int k = 0; k < n; k++) {
+        if (parsed[k].label) efree(parsed[k].label);
+    }
+    efree(parsed);
+    return;
 
 strict_fail:
     for (int k = 0; k < idx; k++) {
