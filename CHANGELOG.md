@@ -58,6 +58,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   date label, not across the Y axis.
 - `StockChart` histogram panes, as from `addMACD()`, include zero, so bars that
   are all positive or all negative keep their height.
+- `Treemap` lays each row along the shorter side. Layouts change: cells are
+  closer to square, and small items are no longer squeezed into thin strips.
 
 ## [1.9.4] - 2026-12-30
 
