@@ -800,6 +800,10 @@ int fastchart_stock_render_to_target(fastchart_stock_obj *self, fastchart_target
                 }
             }
             if (!valid) continue;
+            /* Histogram bars start at 0, so the axis has to reach it. */
+            if (pane->values3 && pane->histogram_third) {
+                fastchart_range_update(0.0, &pmin, &pmax, &valid);
+            }
             if (pane->has_min) pmin = pane->min;
             if (pane->has_max) pmax = pane->max;
 

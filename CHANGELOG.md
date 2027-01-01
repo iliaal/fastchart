@@ -56,6 +56,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `setLabelFont()` size.
 - A `StockChart` with one candle draws it in the middle of the plot under one
   date label, not across the Y axis.
+- `StockChart` histogram panes, as from `addMACD()`, include zero, so bars that
+  are all positive or all negative keep their height.
 
 ## [1.9.4] - 2026-12-30
 
