@@ -85,8 +85,8 @@ int fastchart_bubble_render_to_target(fastchart_bubble_obj *self, fastchart_targ
             ymin = padded_lo;
             ymax = padded_hi;
         } else {
-            ymin -= ypad;
-            ymax += ypad;
+            if (isfinite(ymin - ypad)) ymin -= ypad;
+            if (isfinite(ymax + ypad)) ymax += ypad;
         }
     }
 
