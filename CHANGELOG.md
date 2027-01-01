@@ -46,6 +46,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A `setYAxisRange()` minimum off the interval grid, such as 0.5 with an
   interval of 1, prints labels 0.5, 1.5, 2.5 instead of 0, 2, 2.
 - A secondary Y-axis title no longer overlaps wide right-axis tick labels.
+- `BubbleChart` keeps its data range when the range is too wide for a double,
+  instead of labelling the axis 0 to 1, and places vertical lines on such an
+  axis.
 
 ## [1.9.4] - 2026-12-30
 

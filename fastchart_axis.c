@@ -2505,7 +2505,8 @@ static int v_pos_continuous(const fastchart_rect *plot, double position, void *c
     double span = c->xmax - c->xmin;
     if (span <= 0) return -1;
     if (position < c->xmin || position > c->xmax) return -1;
-    double frac = (position - c->xmin) / span;
+    /* Finite bounds can still have an infinite span. */
+    double frac = fastchart_normalize_finite(position, c->xmin, c->xmax);
     return plot->x0 + (int)(frac * (plot->x1 - plot->x0) + 0.5);
 }
 
