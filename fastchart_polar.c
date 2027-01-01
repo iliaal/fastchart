@@ -186,7 +186,7 @@ int fastchart_polar_render_to_target(fastchart_polar_obj *self, fastchart_target
             raw[n_raw].y = cy - (int)(rr * sin(rad));
             n_raw++;
         }
-        if (n_raw < 2) continue;
+        if (n_raw < 1) continue;
 
         /* Optional Catmull-Rom subdivision in Cartesian space.
          * For polar_filled = true the chart is a closed polygon, so
@@ -239,7 +239,6 @@ int fastchart_polar_render_to_target(fastchart_polar_obj *self, fastchart_target
         } else {
             for (int i = 0; i < n_raw; i++) poly[n_pts++] = raw[i];
         }
-        if (n_pts < 2) { efree(poly); continue; }
 
         if (self->polar_filled && n_pts >= 3) {
             uint32_t rgba = fastchart_target_color_to_rgba(t, color);

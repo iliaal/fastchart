@@ -23,11 +23,12 @@
 /* (double)ZEND_LONG_MAX rounds UP to 2^63 because LONG_MAX (2^63 - 1) is
  * not representable in IEEE-754 binary64. Casting that double back to
  * zend_long is undefined behaviour per Annex F.4. Use this constant (the
- * largest double <= LONG_MAX, exactly 2^63 - 1024) whenever a double is
- * being clamped or range-checked before a (zend_long) cast.
+ * largest double <= LONG_MAX, exactly 2^63 - 1024; 2^31 - 1 where zend_long
+ * is 32 bits) whenever a double is being clamped or range-checked before
+ * a (zend_long) cast.
  * (double)ZEND_LONG_MIN = -2^63 IS exactly representable and round-
  * trips cleanly, so the lower bound stays (double)ZEND_LONG_MIN. */
-#define FASTCHART_LONG_MAX_AS_DOUBLE 9223372036854774784.0
+#define FASTCHART_LONG_MAX_AS_DOUBLE (SIZEOF_ZEND_LONG == 4 ? 2147483647.0 : 9223372036854774784.0)
 
 typedef struct {
     int x0, y0;     /* top-left of plot area, inclusive */
@@ -50,6 +51,7 @@ typedef struct {
 typedef struct {
     zend_long min, max;
     int left_pad;
+    const zend_long *sole; /* the data's only timestamp, else NULL */
 } fastchart_time_range;
 
 /* Axes whose tick labels the layout makes room for. A NULL member is an
@@ -294,7 +296,8 @@ void fastchart_draw_x_axis_categorical(fastchart_target_t *t, fastchart_obj *cha
 void fastchart_draw_x_axis_time(fastchart_target_t *t, fastchart_obj *chart,
                                 const fastchart_rect *plot,
                                 const fastchart_palette *pal,
-                                zend_long t_min, zend_long t_max);
+                                zend_long t_min, zend_long t_max,
+                                const zend_long *sole);
 
 /* Compute the X-pixel center of category `idx` of `n` total. */
 int fastchart_x_categorical_center(const fastchart_rect *plot, int idx, int n);
@@ -443,6 +446,13 @@ void fastchart_catmull_point(int p0x, int p0y, int p1x, int p1y,
 void fastchart_draw_value_label(fastchart_target_t *t, fastchart_obj *chart,
                                 const fastchart_palette *pal,
                                 int x, int y, double value);
+
+/* Value label of a horizontal bar whose tip is at (x_tip, y), `gap` pixels
+ * past the tip. */
+void fastchart_draw_bar_tip_label(fastchart_target_t *t, fastchart_obj *chart,
+                                  const fastchart_palette *pal,
+                                  const fastchart_rect *plot,
+                                  int x_tip, int y, int gap, double value);
 
 /* Per-render label channels, each holding FASTCHART_MAX_RENDER_TEXT_BYTES:
  * ELEMENT for labels drawn once per data point, cell, slice, or category;

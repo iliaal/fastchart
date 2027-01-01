@@ -573,6 +573,20 @@ void fc_svg_emit_path_arc(smart_str *buf,
     FC_APPENDS(buf, "/>\n");
 }
 
+/* Unquoted, a CSS family name is a sequence of identifiers, which cannot
+ * hold a dot or start with a digit. Renderers drop the whole list otherwise,
+ * as for "Source Sans 3". */
+static bool fc_svg_family_needs_quotes(const char *family)
+{
+    for (const char *p = family; *p; p++) {
+        if (*p == '.') return true;
+        if (p != family && p[-1] != ' ') continue;
+        const char *word = *p == '-' ? p + 1 : p;
+        if (*word >= '0' && *word <= '9') return true;
+    }
+    return false;
+}
+
 void fc_svg_emit_text(smart_str *buf,
                        double x, double y,
                        const char *family, double size_px,
@@ -588,7 +602,10 @@ void fc_svg_emit_text(smart_str *buf,
     /* family is pre-resolved and already attribute-safe per
      * fastchart_target_resolve_font_family; still pass through
      * escape in case a future caller bypasses the resolver. */
+    bool quoted = fc_svg_family_needs_quotes(family);
+    if (quoted) smart_str_appendc(buf, '\'');
     fc_svg_escape(buf, family, strlen(family));
+    if (quoted) smart_str_appendc(buf, '\'');
     FC_APPENDS(buf, ", sans-serif\" font-size=\"");
     fc_svg_fmt_num(buf, size_px);
     FC_APPENDS(buf, "\" fill=\"");

@@ -554,10 +554,23 @@ void fastchart_compute_layout_ex(fastchart_obj *chart, fastchart_target_t *t,
     /* Secondary Y axis: mirror the left-side reservation on the
      * right edge. */
     if (labels_drawn && has_y_axis && chart->secondary_y && probe_ok) {
-        right += fastchart_tick_label_width(
-                     t, chart, axis_font, axis_size, chart->y_axis_label_format,
-                     labeled.y2, probe_w)
-               + tick_mark_len + y_label_pad;
+        int y2_w = fastchart_tick_label_width(
+            t, chart, axis_font, axis_size, chart->y_axis_label_format,
+            labeled.y2, probe_w);
+        int th;
+        /* The rotated title shares this strip with the tick labels. The
+         * sample width usually leaves it room: widen only when it does not. */
+        if (chart->y_axis_title2 && ZSTR_LEN(chart->y_axis_title2) > 0
+            && fastchart_text_measure(t, axis_font, axis_title_size,
+                                      ZSTR_VAL(chart->y_axis_title2),
+                                      NULL, &th, NULL, 0) == 0) {
+            int used = fastchart_tick_label_width(
+                           t, chart, axis_font, axis_size,
+                           chart->y_axis_label_format, labeled.y2, 0)
+                     + th + (int)(8 * dpi_scale + 0.5);
+            if (used > y2_w) y2_w = used;
+        }
+        right += y2_w + tick_mark_len + y_label_pad;
     } else if (labels_drawn && has_y_axis && has_x_axis && probe_ok
                && left > right * 2) {
         /* Anchor right margin at left / 2 (visual 2:1 ratio of left to
@@ -1542,6 +1555,22 @@ static char *format_tick_label(double value, const fastchart_value_range *range)
             if (fabs(scaled - round(scaled)) <= eps) break;
             decimals++;
         }
+        /* A forced minimum can put the ticks off the step's grid, as in
+         * 0.5, 1.5, 2.5, so they need their own decimals too. The second
+         * term of the tolerance covers the drift of adding up the step. */
+        double largest = 0.0;
+        for (int i = 0; i < range->n_ticks; i++) {
+            largest = fmax(largest, fabs(range->ticks[i]));
+        }
+        for (int i = 0; i < range->n_ticks; i++) {
+            while (decimals < 6) {
+                double unit = pow(10.0, decimals);
+                double scaled = range->ticks[i] * unit;
+                double eps = (1e-9 * step + 64.0 * DBL_EPSILON * largest) * unit;
+                if (fabs(scaled - round(scaled)) <= eps) break;
+                decimals++;
+            }
+        }
     }
     return fastchart_format_double_label(formats[decimals], value);
 }
@@ -2173,6 +2202,39 @@ void fastchart_draw_value_label(fastchart_target_t *t, fastchart_obj *chart,
     efree(buf);
 }
 
+void fastchart_draw_bar_tip_label(fastchart_target_t *t, fastchart_obj *chart,
+                                  const fastchart_palette *pal,
+                                  const fastchart_rect *plot,
+                                  int x_tip, int y, int gap, double value)
+{
+    if (!chart->show_values) return;
+    if (!isfinite(value)) return;
+    const char *font = fastchart_resolve_font(chart, FC_FONT_LABEL);
+    if (!font) return;
+    double base = chart->font_size > 0 ? chart->font_size : FASTCHART_DEFAULT_FONT_SIZE;
+    double size = fastchart_resolve_font_size(chart, FC_FONT_LABEL, base * 0.85);
+
+    const char *fmt = chart->value_format ? ZSTR_VAL(chart->value_format) : "%g";
+    char *buf = fastchart_format_value_label(t, chart, fmt, value);
+    if (!buf) return;
+
+    /* Beyond the tip, or inside the bar when that would leave the canvas or
+     * run into the category labels. */
+    int W, H;
+    fastchart_target_get_dims(t, &W, &H);
+    int w = fastchart_text_width(t, font, size, buf);
+    bool rightwards = value >= 0;
+    if (rightwards ? x_tip + gap + w > W - 2 : x_tip - gap - w < plot->x0) {
+        rightwards = !rightwards;
+    }
+    fastchart_text_draw(t, font, size, pal->text,
+                        rightwards ? x_tip + gap : x_tip - gap,
+                        y + (int)(size * 0.35 * chart_dpi_scale(chart, t)),
+                        rightwards ? FASTCHART_ALIGN_LEFT : FASTCHART_ALIGN_RIGHT,
+                        buf, NULL, 0);
+    efree(buf);
+}
+
 /* Resolve an overlay's stroke color: an explicit color if the caller
  * set one, else the rotating palette index derived from `slot`.
  * Returns a target color handle. */
@@ -2476,7 +2538,8 @@ static int v_pos_continuous(const fastchart_rect *plot, double position, void *c
     double span = c->xmax - c->xmin;
     if (span <= 0) return -1;
     if (position < c->xmin || position > c->xmax) return -1;
-    double frac = (position - c->xmin) / span;
+    /* Finite bounds can still have an infinite span. */
+    double frac = fastchart_normalize_finite(position, c->xmin, c->xmax);
     return plot->x0 + (int)(frac * (plot->x1 - plot->x0) + 0.5);
 }
 
@@ -2675,6 +2738,7 @@ void fastchart_draw_text_annotations(fastchart_target_t *t, fastchart_obj *chart
  * they follow setDateAxisStride(), which also picks the label format. */
 static int time_axis_ticks(const fastchart_obj *chart,
                            zend_long t_min, zend_long t_max,
+                           const zend_long *sole,
                            zend_long ticks[TIME_AXIS_MAX_TICKS], bool *calendar)
 {
     /* Calendar-aware stride: emit ticks at unit boundaries (week
@@ -2766,8 +2830,16 @@ static int time_axis_ticks(const fastchart_obj *chart,
         return n;
     }
 
+    /* The range around a single timestamp is a second wide on each side,
+     * so evenly spaced ticks would repeat its label across the axis. */
+    if (sole) {
+        ticks[0] = *sole;
+        return 1;
+    }
+
     /* Rotated labels are narrower so they can pack more densely. */
     const int N = (chart->x_axis_label_angle == 0) ? 5 : 8;
+    int n = 0;
     for (int i = 0; i < N; i++) {
         /* Cast each side to double before subtracting (see comment
          * in fastchart_x_time_to_pixel). The intermediate is clamped
@@ -2777,9 +2849,10 @@ static int time_axis_ticks(const fastchart_obj *chart,
         double ts_d = (double)t_min + dt * (double)i / (double)(N - 1);
         if (ts_d < (double)ZEND_LONG_MIN) ts_d = (double)ZEND_LONG_MIN;
         else if (ts_d > FASTCHART_LONG_MAX_AS_DOUBLE) ts_d = FASTCHART_LONG_MAX_AS_DOUBLE;
-        ticks[i] = (zend_long)ts_d;
+        /* A range of a few seconds has fewer timestamps than ticks. */
+        if (n == 0 || ticks[n - 1] != (zend_long)ts_d) ticks[n++] = (zend_long)ts_d;
     }
-    return N;
+    return n;
 }
 
 /* Text of one time axis tick: `fallback`, or an allocated string the caller
@@ -2825,7 +2898,8 @@ static int time_axis_margins(fastchart_target_t *t, const fastchart_obj *chart,
     int widest = 0;
     zend_long ticks[TIME_AXIS_MAX_TICKS];
     bool calendar;
-    int n = time_axis_ticks(chart, range->min, range->max, ticks, &calendar);
+    int n = time_axis_ticks(chart, range->min, range->max, range->sole,
+                            ticks, &calendar);
     /* The drawer formats these labels again and pays for them then. */
     fastchart_label_budget budget = t->tick_labels;
     for (int i = 0; i < n; i++) {
@@ -2862,7 +2936,8 @@ static int time_axis_margins(fastchart_target_t *t, const fastchart_obj *chart,
 void fastchart_draw_x_axis_time(fastchart_target_t *t, fastchart_obj *chart,
                                 const fastchart_rect *plot,
                                 const fastchart_palette *pal,
-                                zend_long t_min, zend_long t_max)
+                                zend_long t_min, zend_long t_max,
+                                const zend_long *sole)
 {
     if (!chart->x_axis_visible) return;
     fastchart_target_line(t, plot->x0, plot->y1, plot->x1, plot->y1,
@@ -2903,7 +2978,7 @@ void fastchart_draw_x_axis_time(fastchart_target_t *t, fastchart_obj *chart,
 
     zend_long ticks[TIME_AXIS_MAX_TICKS];
     bool calendar;
-    int n = time_axis_ticks(chart, t_min, t_max, ticks, &calendar);
+    int n = time_axis_ticks(chart, t_min, t_max, sole, ticks, &calendar);
     for (int i = 0; i < n; i++) {
         int x = fastchart_x_time_to_pixel(plot, ticks[i], t_min, t_max);
         if (draw_points) {

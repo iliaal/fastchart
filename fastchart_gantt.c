@@ -121,7 +121,7 @@ int fastchart_gantt_render_to_target(fastchart_gantt_obj *self, fastchart_target
         }
     }
     fastchart_rect plot;
-    fastchart_time_range time_range = { t_min, t_max, label_pad };
+    fastchart_time_range time_range = { t_min, t_max, label_pad, NULL };
     fastchart_axis_ranges ranges = { .time = &time_range };
     fastchart_compute_layout_ex((fastchart_obj *)self, t, 1, 1, NULL, 0,
                                 (const char *const *)self->category_labels,
@@ -137,7 +137,8 @@ int fastchart_gantt_render_to_target(fastchart_gantt_obj *self, fastchart_target
 
     fastchart_draw_frame(t, (fastchart_obj *)self, &plot, &pal);
     fastchart_draw_title(t, (fastchart_obj *)self, &plot, &pal);
-    fastchart_draw_x_axis_time(t, (fastchart_obj *)self, &bars, &pal, t_min, t_max);
+    fastchart_draw_x_axis_time(t, (fastchart_obj *)self, &bars, &pal,
+                               t_min, t_max, NULL);
 
     int bar_h = (bars.y1 - bars.y0) / n_tasks * 60 / 100;
     if (bar_h < 3) bar_h = 3;

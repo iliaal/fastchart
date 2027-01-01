@@ -153,17 +153,35 @@ static double pack_siblings(fastchart_pack_node **kids, int n)
     return R;
 }
 
-/* Post-order: assign every node its packed radius. */
-static void pack_layout(fastchart_pack_node *node)
+/* Largest and smallest positive leaf value below `node`. */
+static void pack_leaf_extent(const fastchart_pack_node *node,
+                             double *largest, double *smallest)
+{
+    if (node->child_count == 0) {
+        if (node->value > *largest) *largest = node->value;
+        if (node->value > 0.0 && node->value < *smallest) {
+            *smallest = node->value;
+        }
+        return;
+    }
+    for (int i = 0; i < node->child_count; i++) {
+        pack_leaf_extent(node->children[i], largest, smallest);
+    }
+}
+
+/* Post-order: assign every node its packed radius. A leaf radius is at least
+ * 1, so fractional values need `full`, the largest leaf value, to be drawn at
+ * radius 10; with `full` at 0 a radius is the square root of the value. */
+static void pack_layout(fastchart_pack_node *node, double full)
 {
     if (node->child_count == 0) {
         double v = node->value > 0.0 ? node->value : 0.0;
-        node->r = sqrt(v);
+        node->r = full > 0.0 ? 10.0 * sqrt(v / full) : sqrt(v);
         if (node->r < 1.0) node->r = 1.0;
         return;
     }
     for (int i = 0; i < node->child_count; i++) {
-        pack_layout(node->children[i]);
+        pack_layout(node->children[i], full);
     }
     double R = pack_siblings(node->children, node->child_count);
     node->r = R + PACK_PAD;
@@ -226,7 +244,9 @@ int fastchart_circlepack_render_to_target(fastchart_circlepack_obj *self, fastch
         }
     }
 
-    pack_layout(self->root);
+    double largest = 0.0, smallest = HUGE_VAL;
+    pack_leaf_extent(self->root, &largest, &smallest);
+    pack_layout(self->root, smallest < 1.0 && largest < 100.0 ? largest : 0.0);
     if (self->root->r <= 0.0) return 0;
 
     int plot_y0 = top_pad + 8, plot_y1 = H - 12;

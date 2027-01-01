@@ -1610,12 +1610,15 @@ static int fc_validate_png_chunks(const unsigned char *b, size_t n)
      * cap can hold well over 1000 chunks; keep the ceiling high enough
      * that legal PNGs are never rejected into the solid-fill fallback. */
     for (int iter = 0; iter < 65536; iter++) {
-        if (off + 12 > n) return 0; /* truncated tail; stb handles it */
+        if (off + 8 > n) return 0; /* truncated tail; stb handles it */
         uint32_t len = ((uint32_t)b[off]     << 24)
                      | ((uint32_t)b[off + 1] << 16)
                      | ((uint32_t)b[off + 2] <<  8)
                      |  (uint32_t)b[off + 3];
         if (len > (uint32_t)INT32_MAX) return -1;
+        /* A missing CRC is harmless, missing chunk data is not. */
+        if ((size_t)len > n - off - 8) return -1;
+        if (off + 12 > n) return 0;
         if ((size_t)len > n - off - 12) return -1;
         if (b[off + 4] == 'I' && b[off + 5] == 'E'
             && b[off + 6] == 'N' && b[off + 7] == 'D') {

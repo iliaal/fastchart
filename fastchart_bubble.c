@@ -54,11 +54,14 @@ int fastchart_bubble_render_to_target(fastchart_bubble_obj *self, fastchart_targ
      * tiny (a flat-line set still rounds to a sensible niced range). */
     if (xmax > xmin) {
         double xpad = (xmax - xmin) * 0.10;
-        xmin -= xpad;
-        xmax += xpad;
+        /* The difference of two huge values of opposite sign is infinite. */
+        if (!isfinite(xpad)) xpad = xmax * 0.10 - xmin * 0.10;
+        if (isfinite(xmin - xpad)) xmin -= xpad;
+        if (isfinite(xmax + xpad)) xmax += xpad;
     }
     if (ymax > ymin) {
         double ypad = (ymax - ymin) * 0.10;
+        if (!isfinite(ypad)) ypad = ymax * 0.10 - ymin * 0.10;
         if (self->y_axis_scale == FASTCHART_SCALE_LOG) {
             /* Log axis: subtractive ymin pad could push ymin <= 0
              * and trip the log validator. Multiplicative pad keeps
@@ -82,8 +85,8 @@ int fastchart_bubble_render_to_target(fastchart_bubble_obj *self, fastchart_targ
             ymin = padded_lo;
             ymax = padded_hi;
         } else {
-            ymin -= ypad;
-            ymax += ypad;
+            if (isfinite(ymin - ypad)) ymin -= ypad;
+            if (isfinite(ymax + ypad)) ymax += ypad;
         }
     }
 

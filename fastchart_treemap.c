@@ -76,12 +76,10 @@ static void place_row(const double *areas,
     double denom = total_area_remaining > 0.0 ? total_area_remaining
                  : (row_sum > 0.0 ? row_sum : 1.0);
 
-    /* Strip thickness = (sum / remaining_total) * shorter_side, in
-     * pixels. The area fraction of this row is row_sum / area_total
-     * available; that fraction times the shorter side gives the
-     * pixel thickness of the strip. */
-    if (w <= h) {
-        /* Shorter side is width: lay row vertically across height. */
+    /* The row runs along the shorter side. Its share of the remaining
+     * area, times the longer side, is the strip's thickness in pixels. */
+    if (w >= h) {
+        /* Shorter side is height: stack the row down it. */
         int strip_w = (int)((row_sum / denom) * (double)w + 0.5);
         if (strip_w < 1) strip_w = 1;
         if (strip_w > w) strip_w = w;
@@ -102,7 +100,7 @@ static void place_row(const double *areas,
         }
         rect->x0 += strip_w;
     } else {
-        /* Shorter side is height: lay row horizontally across width. */
+        /* Shorter side is width: lay the row across it. */
         int strip_h = (int)((row_sum / denom) * (double)h + 0.5);
         if (strip_h < 1) strip_h = 1;
         if (strip_h > h) strip_h = h;
@@ -145,7 +143,7 @@ static void squarify(const double *areas, const int *order, int n,
 
         int w = rect.x1 - rect.x0 + 1;
         int h = rect.y1 - rect.y0 + 1;
-        double L = w <= h ? (double)h : (double)w;
+        double L = w <= h ? (double)w : (double)h;
 
         double cur_worst = n_row > 0
             ? worst_aspect(row_sum, row_min, row_max, L)
