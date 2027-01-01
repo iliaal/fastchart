@@ -2,21 +2,34 @@
 SunburstChart preserves its hierarchy when growing nodes or copying labels hits memory_limit
 --EXTENSIONS--
 fastchart
---SKIPIF--
-<?php
-if (PHP_OS_FAMILY !== 'Linux' || !is_readable('/proc/self/maps')) {
-    die('skip Linux Zend allocator and loaded module path required');
-}
-if (getenv('USE_ZEND_ALLOC') === '0' || !function_exists('proc_open')) {
-    die('skip needs Zend allocator and proc_open');
-}
-require __DIR__ . '/_bailout_shutdown.inc';
-if (!fc_oom_runs_shutdown()) {
-    die('skip memory_limit exhaustion exits without shutdown');
-}
-?>
 --FILE--
 <?php
+// Always exercise normal replacement and rollback, including platforms
+// without a Linux Zend allocator or an observable shutdown after OOM.
+$chart = (new FastChart\SunburstChart(300, 300))->setHierarchy([
+    'label' => 'old', 'children' => [['value' => 1]],
+]);
+$old = $chart->renderSvg();
+$chart->setHierarchy(['label' => 'new', 'children' => [['value' => 1], ['value' => 3]]]);
+$committed = $chart->renderSvg();
+if ($committed === $old) throw new RuntimeException('replacement did not commit');
+try {
+    $chart->setHierarchy(['label' => 'rejected', 'children' => [
+        ['value' => PHP_FLOAT_MAX], ['value' => PHP_FLOAT_MAX],
+    ]]);
+    throw new RuntimeException('overflow was accepted');
+} catch (ValueError $e) {
+    if ($chart->renderSvg() !== $committed) throw new RuntimeException('rejected replacement changed chart');
+}
+echo "ordinary replacement and rollback: ok\n";
+
+require __DIR__ . '/_bailout_shutdown.inc';
+if (PHP_OS_FAMILY !== 'Linux' || !is_readable('/proc/self/maps')
+        || getenv('USE_ZEND_ALLOC') === '0' || !function_exists('proc_open')
+        || !fc_oom_runs_shutdown()) {
+    echo "deferred OOM probe unavailable on this platform\n";
+    exit;
+}
 $module = null;
 foreach (file('/proc/self/maps') as $mapping) {
     if (preg_match('~\s(/[^\n]*?/fastchart\.so)\s*$~', $mapping, $m)) {
@@ -83,6 +96,5 @@ for ($padding = 0; $padding <= 128; $padding++) {
 }
 echo 'node reserve: ', $reached ? 'OOM preserved old tree' : 'OOM never reached', "\n";
 ?>
---EXPECT--
-labels: OOM preserved old tree
-node reserve: OOM preserved old tree
+--EXPECTREGEX--
+ordinary replacement and rollback: ok\n(?:labels: OOM preserved old tree\nnode reserve: OOM preserved old tree|deferred OOM probe unavailable on this platform)
