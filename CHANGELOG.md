@@ -60,6 +60,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   are all positive or all negative keep their height.
 - `Treemap` lays each row along the shorter side. Layouts change: cells are
   closer to square, and small items are no longer squeezed into thin strips.
+- `CirclePacking` draws fractional values at different sizes instead of giving
+  every value up to 1 the same circle.
 
 ## [1.9.4] - 2026-12-30
 
