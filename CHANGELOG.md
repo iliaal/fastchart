@@ -62,6 +62,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   closer to square, and small items are no longer squeezed into thin strips.
 - `CirclePacking` draws fractional values at different sizes instead of giving
   every value up to 1 the same circle.
+- `NetworkChart` no longer mirrors its layout or places nodes outside a plot
+  under 48 px.
 
 ## [1.9.4] - 2026-12-30
 

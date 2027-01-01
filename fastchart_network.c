@@ -322,15 +322,17 @@ int fastchart_network_render_to_target(fastchart_network_obj *self, fastchart_ta
 			if (py[i] > maxy) maxy = py[i];
 		}
 		double spanx = maxx - minx, spany = maxy - miny;
-		int pad = 24;
+		/* A fixed pad would mirror the layout on a plot under 48 px. */
+		double pad_x = fmin(24.0, plot_w / 4.0);
+		double pad_y = fmin(24.0, plot_h / 4.0);
 		for (int i = 0; i < n; i++) {
 			px[i] = spanx > 1e-6
-				? plot_x0 + pad + (px[i] - minx) / spanx *
-					(plot_w - 2 * pad)
+				? plot_x0 + pad_x + (px[i] - minx) / spanx *
+					(plot_w - 2 * pad_x)
 				: (plot_x0 + plot_x1) / 2.0;
 			py[i] = spany > 1e-6
-				? plot_y0 + pad + (py[i] - miny) / spany *
-					(plot_h - 2 * pad)
+				? plot_y0 + pad_y + (py[i] - miny) / spany *
+					(plot_h - 2 * pad_y)
 				: (plot_y0 + plot_y1) / 2.0;
 		}
 #ifdef FC_NET_PACKED
