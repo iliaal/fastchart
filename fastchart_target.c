@@ -139,6 +139,14 @@ void fastchart_target_from_pdf(fastchart_target_t *t, smart_str *out,
     t->u.pdf.dpi = 96;
 }
 
+fastchart_target_t fastchart_target_for_layout(const fastchart_target_t *t,
+                                               struct fastchart_text_boxes *boxes)
+{
+    fastchart_target_t layout = *t;
+    layout.boxes = boxes;
+    return layout;
+}
+
 int fastchart_target_pdf_ok(const fastchart_target_t *t)
 {
     return (t->kind == FASTCHART_TARGET_PDF && t->u.pdf.state != NULL) ? 1 : 0;
@@ -294,6 +302,7 @@ void fastchart_target_line(fastchart_target_t *t,
                             int x0, int y0, int x1, int y1,
                             int color, int thickness, int dash)
 {
+    if (t->boxes) return;
     if (fastchart_oom_pending()) return;
     uint32_t rgba = fastchart_target_color_to_rgba(t, color);
 #ifdef HAVE_FASTCHART_PDF
@@ -309,6 +318,7 @@ void fastchart_target_rect(fastchart_target_t *t,
                             double x, double y, double w, double h,
                             int color, int fill, int thickness)
 {
+    if (t->boxes) return;
     if (fastchart_oom_pending()) return;
     uint32_t rgba = fastchart_target_color_to_rgba(t, color);
 #ifdef HAVE_FASTCHART_PDF
@@ -324,6 +334,7 @@ void fastchart_target_polygon(fastchart_target_t *t,
                                const fastchart_point_t *pts, int n,
                                int color, int fill, int thickness)
 {
+    if (t->boxes) return;
     if (n < 2 || fastchart_oom_pending()) return;
     int xs_stack[256], ys_stack[256];
     int *xs = xs_stack, *ys = ys_stack;
@@ -344,6 +355,7 @@ void fastchart_target_polyline(fastchart_target_t *t,
                                 const fastchart_point_t *pts, int n,
                                 int color, int thickness, int dash)
 {
+    if (t->boxes) return;
     if (n < 2 || fastchart_oom_pending()) return;
     int xs_stack[256], ys_stack[256];
     int *xs = xs_stack, *ys = ys_stack;
@@ -366,6 +378,7 @@ void fastchart_target_arc(fastchart_target_t *t,
                            double start_deg, double end_deg,
                            int color, int fill, int thickness)
 {
+    if (t->boxes) return;
     if (fastchart_oom_pending()) return;
     uint32_t rgba = fastchart_target_color_to_rgba(t, color);
 #ifdef HAVE_FASTCHART_PDF
@@ -383,6 +396,7 @@ void fastchart_target_ellipse(fastchart_target_t *t,
                                int cx, int cy, int rx, int ry,
                                int color, int fill, int thickness)
 {
+    if (t->boxes) return;
     if (fastchart_oom_pending()) return;
     uint32_t rgba = fastchart_target_color_to_rgba(t, color);
 #ifdef HAVE_FASTCHART_PDF
@@ -1421,6 +1435,14 @@ void fastchart_glyph_cache_insert(FT_Face face, uint16_t pix_size,
     g[0].n_ops = n_ops;
     g[0].pts = pts_buf;
     g[0].n_pts = n_pts;
+    g[0].x0 = g[0].x1 = n_pts > 1 ? pts_buf[0] : 0;
+    g[0].y0 = g[0].y1 = n_pts > 1 ? pts_buf[1] : 0;
+    for (int i = 2; i + 1 < n_pts; i += 2) {
+        if (pts_buf[i] < g[0].x0) g[0].x0 = pts_buf[i];
+        if (pts_buf[i] > g[0].x1) g[0].x1 = pts_buf[i];
+        if (pts_buf[i + 1] < g[0].y0) g[0].y0 = pts_buf[i + 1];
+        if (pts_buf[i + 1] > g[0].y1) g[0].y1 = pts_buf[i + 1];
+    }
 }
 
 static void copy_family_name(char *out, size_t out_n, const char *src)
@@ -1529,6 +1551,7 @@ void fastchart_target_release(fastchart_target_t *t)
 void fastchart_target_clip_push(fastchart_target_t *t,
                                  int x, int y, int w, int h)
 {
+    if (t->boxes) return;
 #ifdef HAVE_FASTCHART_PDF
     if (t->kind == FASTCHART_TARGET_PDF) {
         if (t->clip_depth < FASTCHART_TARGET_CLIP_DEPTH) t->clip_depth++;
@@ -1549,6 +1572,7 @@ void fastchart_target_clip_push(fastchart_target_t *t,
 
 void fastchart_target_clip_pop(fastchart_target_t *t)
 {
+    if (t->boxes) return;
     if (t->clip_depth > 0) t->clip_depth--;
 #ifdef HAVE_FASTCHART_PDF
     if (t->kind == FASTCHART_TARGET_PDF) {
@@ -1757,6 +1781,7 @@ void fastchart_target_image(fastchart_target_t *t,
                              int x, int y, int w, int h,
                              const char *path)
 {
+    if (t->boxes) return;
     if (w <= 0 || h <= 0 || fastchart_oom_pending()) return;
 
 	fastchart_target_image_cache_entry *entry =
@@ -1836,6 +1861,7 @@ void fastchart_target_gradient_rect(fastchart_target_t *t,
                                      uint32_t from_rgb, uint32_t to_rgb,
                                      int dir)
 {
+    if (t->boxes) return;
     if (w <= 0 || h <= 0 || fastchart_oom_pending()) return;
 #ifdef HAVE_FASTCHART_PDF
     if (t->kind == FASTCHART_TARGET_PDF) {
@@ -1862,6 +1888,7 @@ void fastchart_target_gradient_polygon(fastchart_target_t *t,
                                         uint32_t from_rgb, uint32_t to_rgb,
                                         int dir)
 {
+    if (t->boxes) return;
     if (n < 3 || fastchart_oom_pending()) return;
     int xs_stack[256], ys_stack[256];
     int *xs = xs_stack, *ys = ys_stack;

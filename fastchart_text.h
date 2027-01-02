@@ -43,6 +43,56 @@ int fastchart_text_draw_rotated(fastchart_target_t *t,
                                 const char *text,
                                 char *err_buf, size_t err_buf_n);
 
+/* The same, with the lines offsets[0], offsets[1], ... pixels below (x, y) on
+ * the unrotated text. NULL steps them by the line height. */
+int fastchart_text_draw_lines(fastchart_target_t *t,
+                              const char *font_path, double font_size,
+                              int color, int x, int y,
+                              fastchart_align align, double angle_deg,
+                              const char *text, const double *offsets,
+                              char *err_buf, size_t err_buf_n);
+
+/* What the glyphs of one line cover, in pixels: from `left` to `right` of its
+ * start, and `above` to `below` its baseline. All 0 for a blank line. `width`
+ * is what the line is aligned by. */
+typedef struct {
+    double left, right, above, below, width;
+} fastchart_ink;
+
+fastchart_ink fastchart_text_ink(const char *font_path, double font_size,
+                                 const char *text, size_t len);
+
+/* What the letters of a line cover: from u0 to u1 along it and from v0 to v1
+ * across it, where it runs in the direction (cos_t, -sin_t). */
+typedef struct {
+    double cos_t, sin_t, u0, u1, v0, v1;
+    double x0, y0, x1, y1;    /* on the canvas */
+    int first, n;             /* the parts of its letters; none for another mark */
+} fastchart_text_box;
+
+typedef struct fastchart_text_boxes {
+    fastchart_text_box *items, *letters;
+    int n, cap, n_letters, letters_cap;
+    bool full;    /* there were too many */
+    bool line_breaks;    /* a text with more than one line was drawn */
+} fastchart_text_boxes;
+
+/* Note a text that is drawn while the chart is only laid out. */
+static inline void fastchart_note_line_breaks(fastchart_target_t *t, const char *text)
+{
+    if (t->boxes && strchr(text, '\n')) t->boxes->line_breaks = true;
+}
+
+/* How bad a layout is, up to `most`: a text that is cut by the edge of the canvas
+ * counts more than any number of pairs whose letters touch, and those more than
+ * pairs where only the boxes around their lines do. Sorts the boxes. */
+int fastchart_text_clashes(fastchart_text_boxes *boxes, int width, int height, int most);
+void fastchart_text_boxes_free(fastchart_text_boxes *boxes);
+
+/* While a chart is only laid out, a place that its texts must be clear of. */
+void fastchart_text_keep_clear(fastchart_target_t *t, double x0, double y0,
+                               double x1, double y1);
+
 /* Measure rendered bounds. *out_w and *out_h are populated on success.
  * `t` carries the DPI used during the measurement so the bounds match
  * what the corresponding draw call will produce. `t` may be NULL for a

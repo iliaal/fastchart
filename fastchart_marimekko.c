@@ -32,6 +32,24 @@
  * segments stacked top-to-bottom within each column proportional
  * to component values. Each cell area encodes share-of-grand-total
  * directly. */
+/* The column with the next label after that of column c, or NULL. */
+static const fastchart_marimekko_column *marimekko_next_label(
+    const fastchart_marimekko_obj *self, int c)
+{
+    return self->x_label_stride < self->column_count - c
+        ? &self->columns[c + self->x_label_stride] : NULL;
+}
+
+/* From the middle of column c to that of the next with a label, in totals. */
+static double marimekko_label_gap(const fastchart_marimekko_obj *self, int c)
+{
+    const fastchart_marimekko_column *next = marimekko_next_label(self, c);
+    if (!next) return 0;
+    double gap = (self->columns[c].total + next->total) / 2;
+    while (&self->columns[++c] < next) gap += self->columns[c].total;
+    return gap;
+}
+
 int fastchart_marimekko_render_to_target(fastchart_marimekko_obj *self, fastchart_target_t *t)
 {
     fastchart_palette pal;
@@ -72,15 +90,23 @@ int fastchart_marimekko_render_to_target(fastchart_marimekko_obj *self, fastchar
     if (labels_drawn && self->x_axis_label_angle != 0) {
         fastchart_rect plot = { plot_x0, plot_y0, plot_x1, plot_y1 };
         fastchart_rect least = fastchart_category_label_limit(&plot, 32, 32);
-        double before = 0.0;
-        for (int c = 0; c < self->column_count; c++) {
-            const fastchart_marimekko_column *col = &self->columns[c];
-            if (c % self->x_label_stride == 0) {
-                fastchart_category_label_room(
-                    t, (fastchart_obj *)self, font, size, col->label,
-                    (before + col->total / 2) / self->total_width, &least, &plot);
+        /* Less width for the plot puts the labels closer together. */
+        for (int pass = 0; pass < 2; pass++) {
+            double before = 0.0;
+            fastchart_label_row row = {0};
+            for (int c = 0; c < self->column_count; c++) {
+                const fastchart_marimekko_column *col = &self->columns[c];
+                if (c % self->x_label_stride == 0) {
+                    const fastchart_marimekko_column *next = marimekko_next_label(self, c);
+                    fastchart_category_label_room(
+                        t, (fastchart_obj *)self, font, size, col->label,
+                        (before + col->total / 2) / self->total_width,
+                        next ? next->label : NULL,
+                        (before + marimekko_label_gap(self, c) + col->total / 2) / self->total_width,
+                        &least, &plot, &row);
+                }
+                before += col->total;
             }
-            before += col->total;
         }
         plot_x0 = plot.x0;
         plot_y1 = plot.y1;
@@ -109,6 +135,7 @@ int fastchart_marimekko_render_to_target(fastchart_marimekko_obj *self, fastchar
 
     /* Walk columns. Use double accumulators to spread rounding evenly. */
     double cx_acc = 0.0;
+    fastchart_label_row label_row = {0};
     /* Color palette is per-segment-position so the legend reads
      * consistently across columns (segment 0 = same color in every
      * column). */
@@ -158,8 +185,12 @@ int fastchart_marimekko_render_to_target(fastchart_marimekko_obj *self, fastchar
         }
 
         if (labels_drawn && col->label && c % self->x_label_stride == 0) {
-            fastchart_draw_x_label(t, (fastchart_obj *)self, font, size, label_color,
-                                   x0 + cw / 2, label_y, label_align, col->label);
+            const fastchart_marimekko_column *next = marimekko_next_label(self, c);
+            int next_gap = (int)(marimekko_label_gap(self, c) / self->total_width * avail_w);
+            fastchart_draw_spaced_x_label(t, (fastchart_obj *)self, font, size, label_color,
+                                          x0 + cw / 2, label_y, label_align, col->label,
+                                          next_gap > 0 ? next_gap : 1,
+                                          next ? next->label : NULL, &label_row);
         }
     }
 

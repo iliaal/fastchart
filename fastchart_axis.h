@@ -61,6 +61,8 @@ typedef struct {
     const fastchart_value_range *y2;    /* right */
     const fastchart_value_range *x;     /* bottom */
     const fastchart_time_range *time;   /* bottom, for a time axis */
+    int n_categories;                   /* bottom, when not all labels are drawn */
+    int rows_height;                    /* left, for the names of a chart's rows */
 } fastchart_axis_ranges;
 
 static inline void fastchart_range_update(double value,
@@ -351,6 +353,54 @@ void fastchart_push_image_map_poly(fastchart_obj *b, int idx,
 void fastchart_reset_image_map_areas(fastchart_obj *b);
 void fastchart_reserve_image_map_areas(fastchart_obj *b, int cap);
 
+/* Height that the lines after the first add to `text`: 0 for one line. */
+int fastchart_later_lines_height(fastchart_target_t *t, const char *font,
+                                 double size, const char *text);
+
+/* The same for the margins, which may leave no room for those lines. */
+int fastchart_extra_lines_height(fastchart_target_t *t, const char *font,
+                                 double size, const char *text);
+
+/* How a rotated label is drawn next to others. Distances are across its lines,
+ * toward the label after it. */
+typedef struct {
+    bool join;        /* draw all lines on one, however long it gets */
+    double *offsets;  /* of the lines from the last one, if not the usual ones */
+    char *line;       /* its text on one line, if it is drawn that way */
+    int length;       /* the width of that, or 0 */
+    double span;      /* from the first line to the last */
+    double shift;     /* how far to move it off its tick */
+    double reach;     /* how far its letters go past its tick */
+} fastchart_label_fit;
+
+#define FASTCHART_GAP_SAME -1  /* all labels are like this one, gap_after apart */
+
+/* Fit a label at `angle` degrees (45 or 90) between the ones before and after
+ * it, which are at the given distances (0: there is none). Lines that are too
+ * close to the other labels move closer together, and then on one line, unless
+ * that is longer than `longest`. `more` is the usual distance from the first
+ * line to the last, and `part` how much of it is before the tick. *fit holds the
+ * result for the label before this one and gets the one for this. */
+void fastchart_fit_label(int angle, const char *font, double size,
+                         const char *text, int more, int longest, double part,
+                         double gap_before, double gap_after, const char *next,
+                         fastchart_label_fit *fit);
+void fastchart_label_fit_free(fastchart_label_fit *fit);
+
+/* How much lower the first of an axis' rotated labels starts, `before` pixels
+ * after the Y axis, so that its lines left of that are clear of the lowest Y
+ * tick label. 0 where none is that far left. */
+int fastchart_first_label_drop(fastchart_target_t *t, const fastchart_obj *chart,
+                               const zend_string *y_format, const char *font,
+                               double size, const char *text, int before);
+
+/* How much lower than y a rotated label can end on the canvas. */
+int fastchart_label_room_below(fastchart_target_t *t, int angle, const char *font,
+                               double size, const char *text, int y);
+
+/* A copy of `text` with its lines on one. */
+char *fastchart_join_lines(const char *text);
+
 /* Baseline and alignment of a tick label below the X axis at the chart's
  * setXAxisLabelAngle(). `label_h` is the ascender height in pixels. */
 void fastchart_x_label_anchor(const fastchart_target_t *t,
@@ -363,6 +413,26 @@ void fastchart_draw_x_label(fastchart_target_t *t, const fastchart_obj *chart,
                             const char *font, double size, int color,
                             int x, int y, fastchart_align align,
                             const char *text);
+
+/* The labels of an axis, from left to right. Starts as zeros, with `same` set
+ * where all have the format of a number or time axis. */
+typedef struct {
+    bool same;
+    bool drawn, stacked;
+    int x;
+    bool y_labels;  /* with labels on the Y axis, in y_format */
+    const zend_string *y_format;
+    double at;  /* the same in parts of the axis, while that is laid out */
+    fastchart_label_fit fit;
+} fastchart_label_row;
+
+/* The same for one of several labels, with the distance to the next one and its
+ * text, or 0 and NULL for the last. */
+void fastchart_draw_spaced_x_label(fastchart_target_t *t, const fastchart_obj *chart,
+                                   const char *font, double size, int color,
+                                   int x, int y, fastchart_align align,
+                                   const char *text, int gap_after, const char *next,
+                                   fastchart_label_row *row);
 
 /* Numeric X axis (ticks + gridlines + labels) for charts that put the
  * value axis on X (horizontal-bar). Mirror of fastchart_draw_y_axis. */

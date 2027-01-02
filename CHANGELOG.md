@@ -49,6 +49,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   not set.
 - A non-stacked `AreaChart` with smooth or step interpolation leaves gaps at
   missing values, as linear interpolation does.
+- Rotated text with line breaks reads in order. The second line of a Y-axis
+  title was drawn off the canvas, that of X labels at 90 degrees left of the
+  first, and at 45 degrees on top of it. `ArcDiagram` and `WordCloud` too.
+- Later lines of X and Y labels and axis titles get room, so they no longer run
+  off the canvas or over other labels. Rotated X labels that are too close for
+  that go on one line, or get up to 40% smaller where no other layout is clear.
+- `WordCloud` centers a word with line breaks in its space. Its later lines ran
+  over other words or off the canvas.
 - `ArcDiagram` with `ORIENT_DOWN` draws node labels away from the baseline and
   makes room for them above it and on the right.
 - A `setYAxisRange()` minimum off the interval grid, such as 0.5 with an

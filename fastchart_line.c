@@ -140,7 +140,8 @@ int fastchart_line_render_to_target(fastchart_line_obj *self, fastchart_target_t
     fastchart_rect plot;
     fastchart_palette pal;
     fastchart_axis_ranges ranges = {
-        .y = &range_l, .y2 = n_right > 0 ? &range_r : NULL
+        .y = &range_l, .y2 = n_right > 0 ? &range_r : NULL,
+        .n_categories = max_len
     };
     fastchart_render_cartesian_setup((fastchart_obj *)self, t,
                                      1, 1, NULL, 0, &ranges, &plot, &pal);

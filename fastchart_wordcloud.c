@@ -48,6 +48,36 @@ typedef struct {
 	double dy;
 } wc_spiral_point;
 
+/* What the glyphs of a word cover around the middle of its first baseline. */
+static fastchart_ink word_ink(fastchart_target_t *t, const char *font,
+                              double size, const char *text)
+{
+    fastchart_ink all = { 0, 0, 0, 0, 0 };
+    double step = 0;
+    if (strchr(text, '\n')) {
+        /* The height of one more line. */
+        step = fastchart_extra_lines_height(t, font, size, "M\nM");
+    }
+    bool any = false;
+    int k = 0;
+    for (const char *line = text; ; k++) {
+        size_t len = strcspn(line, "\n");
+        fastchart_ink ink = fastchart_text_ink(font, size, line, len);
+        if (ink.right > ink.left) {
+            double left = ink.left - ink.width / 2, right = ink.right - ink.width / 2;
+            double above = ink.above - k * step, below = ink.below + k * step;
+            if (!any || left < all.left) all.left = left;
+            if (!any || right > all.right) all.right = right;
+            if (!any || above > all.above) all.above = above;
+            if (!any || below > all.below) all.below = below;
+            any = true;
+        }
+        if (!line[len]) break;
+        line += len + 1;
+    }
+    return all;
+}
+
 int fastchart_wordcloud_render_to_target(fastchart_wordcloud_obj *self, fastchart_target_t *t)
 {
     fastchart_palette pal;
@@ -141,6 +171,13 @@ int fastchart_wordcloud_render_to_target(fastchart_wordcloud_obj *self, fastchar
     double *fail_h = emalloc((size_t)n * sizeof(double));
     int fail_n = 0;
 
+    /* With a line break in any word, words are placed by what their glyphs
+     * cover. */
+    bool by_ink = false;
+    for (int i = 0; i < n && !by_ink; i++) {
+        by_ink = self->words[i].text && strchr(self->words[i].text, '\n');
+    }
+
     for (int oi = 0; oi < n; oi++) {
         int wi = order[oi];
         const char *text = self->words[wi].text;
@@ -161,6 +198,14 @@ int fastchart_wordcloud_render_to_target(fastchart_wordcloud_obj *self, fastchar
         int vertical = (self->orientation == FASTCHART_WC_ORIENT_MIXED) && (wi % 3 == 1);
         double box_w = vertical ? th : tw;
         double box_h = vertical ? tw : th;
+        fastchart_ink ink = { 0, 0, 0, 0, 0 };
+        if (by_ink) {
+            ink = word_ink(t, font, fs, text);
+            double ink_w = ink.right - ink.left, ink_h = ink.above + ink.below;
+            if (ink_w <= 0 || ink_h <= 0) continue;
+            box_w = vertical ? ink_h : ink_w;
+            box_h = vertical ? ink_w : ink_h;
+        }
         /* An impossible fit must not consume the shared search budget:
          * smaller words later in the list may still fit. */
         if (box_w > plot_x1 - plot_x0 || box_h > plot_y1 - plot_y0) continue;
@@ -304,16 +349,23 @@ int fastchart_wordcloud_render_to_target(fastchart_wordcloud_obj *self, fastchar
         int color = self->words[wi].color_rgb >= 0
             ? fastchart_target_color_rgb(t, self->words[wi].color_rgb)
             : pal.series[wi % FASTCHART_PALETTE_SERIES_N];
+        /* The first baseline, and the middle of the lines on it, seen from the
+         * centre of the box. */
+        double drop = th * 0.35, shift = 0;
+        if (by_ink) {
+            drop = (ink.above - ink.below) / 2.0;
+            shift = -(ink.left + ink.right) / 2.0;
+        }
         if (vertical) {
             /* 90 deg CCW about a pivot offset so the glyph box centres
              * on (bx, by) after rotation. */
             fastchart_text_draw_rotated(t, font, fs, color,
-                                        (int)(bx + th * 0.35), (int)by,
+                                        (int)(bx + drop), (int)(by - shift),
                                         FASTCHART_ALIGN_CENTER, 90.0,
                                         text, NULL, 0);
         } else {
             fastchart_text_draw(t, font, fs, color,
-                                (int)bx, (int)(by + th * 0.35),
+                                (int)(bx + shift), (int)(by + drop),
                                 FASTCHART_ALIGN_CENTER, text, NULL, 0);
         }
     }

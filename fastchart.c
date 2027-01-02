@@ -6668,7 +6668,7 @@ static int fastchart_render_boxplot(fastchart_boxplot_obj *self, fastchart_targe
 
 /* Z_FASTCHART_OBJ_P resolves the per-class offset, so self points at the
  * native struct prefix required by each renderer. */
-static int dispatch_chart_render(fastchart_obj *self, zend_class_entry *ce,
+static int render_chart(fastchart_obj *self, zend_class_entry *ce,
 		fastchart_target_t *t)
 {
 	fastchart_begin_render(self, t);
@@ -6753,6 +6753,86 @@ static int dispatch_chart_render(fastchart_obj *self, zend_class_entry *ce,
     zend_throw_error(NULL,
         "FastChart: SVG dispatch found unknown class entry");
     return -1;
+}
+
+/* Whether a label or title of the axes can have several lines. Some charts
+ * don't draw all of these, which the first layout shows. */
+static bool has_line_breaks(const fastchart_obj *self, zend_class_entry *ce)
+{
+	if (ce == fastchart_word_cloud_ce) return false;
+	const zend_string *texts[] = {
+		self->x_axis_title, self->y_axis_title, self->y_axis_title2,
+		self->x_axis_label_format, self->y_axis_label_format,
+	};
+	for (size_t i = 0; i < sizeof(texts) / sizeof(*texts); i++) {
+		if (texts[i] && strchr(ZSTR_VAL(texts[i]), '\n')) return true;
+	}
+	for (int i = 0; i < self->n_category_labels; i++) {
+		const char *label = self->category_labels[i];
+		if (label && strchr(label, '\n')) return true;
+	}
+#define RETURN_IF_LINE_BREAK(type, items, count) do { \
+		const type *chart = (const type *)self; \
+		for (int i = 0; i < chart->count; i++) { \
+			const char *label = chart->items[i].label; \
+			if (label && strchr(label, '\n')) return true; \
+		} \
+	} while (0)
+	if (ce == fastchart_waterfall_ce) {
+		RETURN_IF_LINE_BREAK(fastchart_waterfall_obj, bars, bar_count);
+	} else if (ce == fastchart_pareto_chart_ce) {
+		RETURN_IF_LINE_BREAK(fastchart_pareto_obj, bars, bar_count);
+	} else if (ce == fastchart_marimekko_chart_ce) {
+		RETURN_IF_LINE_BREAK(fastchart_marimekko_obj, columns, column_count);
+	} else if (ce == fastchart_violin_plot_ce) {
+		RETURN_IF_LINE_BREAK(fastchart_violin_obj, groups, group_count);
+	} else if (ce == fastchart_arc_diagram_ce) {
+		RETURN_IF_LINE_BREAK(fastchart_arc_obj, nodes, node_count);
+	} else if (ce == fastchart_box_plot_ce) {
+		RETURN_IF_LINE_BREAK(fastchart_boxplot_obj, entries, entry_count);
+	}
+#undef RETURN_IF_LINE_BREAK
+	return false;
+}
+
+/* Line breaks in the texts of the axes can make them overlap on a small or
+ * crowded chart. So such a chart is first laid out without drawing it, in one way
+ * after another until no text is cut or touches another. The first of those
+ * with the fewest that do is drawn. */
+static int dispatch_chart_render(fastchart_obj *self, zend_class_entry *ce,
+		fastchart_target_t *t)
+{
+	static const fastchart_label_layout layouts[] = {
+		{ .lines = FASTCHART_LINES_FITTED },
+		{ .lines = FASTCHART_LINES_JOINED },
+		{ .lines = FASTCHART_LINES_FITTED, .smaller = 0.2, .no_room = true },
+		{ .lines = FASTCHART_LINES_JOINED, .smaller = 0.3, .no_room = true },
+		{ .lines = FASTCHART_LINES_AFTER, .smaller = 0.3, .no_room = true },
+		{ .lines = FASTCHART_LINES_JOINED, .smaller = 0.4, .no_room = true },
+	};
+	if (has_line_breaks(self, ce)) {
+		int least = INT_MAX;
+		/* Level labels are drawn in one way, with room for their lines or without. */
+		bool rotated = self->x_axis_label_angle != 0 || ce == fastchart_arc_diagram_ce;
+		for (size_t i = 0; i < sizeof(layouts) / sizeof(*layouts) && least > 0; i++) {
+			if (!rotated && layouts[i].lines != FASTCHART_LINES_FITTED) continue;
+			fastchart_text_boxes boxes = {0};
+			fastchart_target_t trial = fastchart_target_for_layout(t, &boxes);
+			trial.label_layout = layouts[i];
+			int rc = render_chart(self, ce, &trial);
+			int clashes = fastchart_text_clashes(&boxes, (int)self->width, (int)self->height, least);
+			bool done = boxes.full || !boxes.line_breaks;
+			fastchart_text_boxes_free(&boxes);
+			fastchart_target_release(&trial);
+			if (rc != 0 || EG(exception) || fastchart_oom_pending()) return -1;
+			if (done) break;
+			if (clashes < least) {
+				least = clashes;
+				t->label_layout = layouts[i];
+			}
+		}
+	}
+	return render_chart(self, ce, t);
 }
 
 /* Every chart render format (SVG, fragment, raster, PDF, renderToFile)

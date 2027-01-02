@@ -91,10 +91,17 @@ int fastchart_violin_render_to_target(fastchart_violin_obj *self, fastchart_targ
     if (labels_drawn && self->x_axis_label_angle != 0) {
         fastchart_rect plot = { plot_x0, plot_y0, plot_x1, plot_y1 };
         fastchart_rect least = fastchart_category_label_limit(&plot, 10, 10);
-        for (int g = 0; g < self->group_count; g += self->x_label_stride) {
-            fastchart_category_label_room(t, (fastchart_obj *)self, font, size,
-                                          self->groups[g].label,
-                                          (g + 0.5) / self->group_count, &least, &plot);
+        int stride = (int)self->x_label_stride;
+        /* Less width for the plot puts the labels closer together. */
+        for (int pass = 0; pass < 2; pass++) {
+            fastchart_label_row row = {0};
+            for (int g = 0; g < self->group_count; g += stride) {
+                fastchart_category_label_room(t, (fastchart_obj *)self, font, size,
+                                              self->groups[g].label, (g + 0.5) / self->group_count,
+                                              g + stride < self->group_count ? self->groups[g + stride].label : NULL,
+                                              (g + stride + 0.5) / self->group_count,
+                                              &least, &plot, &row);
+            }
         }
         plot_x0 = plot.x0;
         plot_y1 = plot.y1;
@@ -117,6 +124,7 @@ int fastchart_violin_render_to_target(fastchart_violin_obj *self, fastchart_targ
                                     plot_y1, &label_y, &label_align);
 
     fastchart_point_t poly[2 * VIOLIN_GRID + 2];
+    fastchart_label_row label_row = {0};
 
     for (int g = 0; g < self->group_count; g++) {
         fastchart_violin_group *grp = &self->groups[g];
@@ -227,8 +235,12 @@ int fastchart_violin_render_to_target(fastchart_violin_obj *self, fastchart_targ
         if (scratch) efree(scratch);
 
         if (labels_drawn && grp->label && g % self->x_label_stride == 0) {
-            fastchart_draw_x_label(t, (fastchart_obj *)self, font, size, label_color,
-                                   (int)cx, label_y, label_align, grp->label);
+            int next = g + (int)self->x_label_stride;
+            bool last = next >= self->group_count;
+            fastchart_draw_spaced_x_label(t, (fastchart_obj *)self, font, size, label_color,
+                                          (int)cx, label_y, label_align, grp->label,
+                                          last ? 0 : (int)(col_w * (next - g)),
+                                          last ? NULL : self->groups[next].label, &label_row);
         }
     }
 

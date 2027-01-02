@@ -51,20 +51,41 @@ static inline fastchart_rect fastchart_category_label_limit(
  * rotated label centered at the fraction `at` of its width is on the canvas. */
 static inline void fastchart_category_label_room(fastchart_target_t *t,
     const fastchart_obj *chart, const char *font, double size,
-    const char *text, double at, const fastchart_rect *least,
-    fastchart_rect *plot)
+    const char *text, double at, const char *next, double next_at,
+    const fastchart_rect *least, fastchart_rect *plot, fastchart_label_row *row)
 {
+    if (!text) return;
     int W, H, h = 0, y = 0;
     fastchart_align align;
     fastchart_target_get_dims(t, &W, &H);
     fastchart_category_label_anchor(t, chart, font, size, 0, &y, &align);
     fastchart_text_measure(t, font, size, text, NULL, &h, NULL, 0);
     int w = fastchart_text_width(t, font, size, text);
+    /* Its lines are on one where they don't fit next to the other labels. */
+    int angle = (int)chart->x_axis_label_angle;
+    int longest = H - 3 - y - least->y1;
+    if (angle == 45) longest = (int)(fmin(longest, least->x0 + at * (plot->x1 - least->x0) - 2) / 0.7072) - h;
+    double width = plot->x1 - plot->x0;
+    if (!t->label_layout.no_room) fastchart_fit_label(
+                        angle, font, size, text, fastchart_extra_lines_height(t, font, size, text),
+                        longest, angle == 90 ? 1 : 0.5,
+                        row->drawn ? fmax((at - row->at) * width, 1) : 0,
+                        next ? fmax((next_at - at) * width, 1) : 0, next, &row->fit);
+    int drop = row->drawn || !row->y_labels ? 0
+        : fastchart_first_label_drop(t, chart, row->y_format, font, size, text,
+                                     (int)(at * width));
+    row->drawn = true;
+    row->at = at;
+    if (row->fit.line) {
+        w = row->fit.length;
+        h = fastchart_text_line_height(t, font, size);
+    }
+    fastchart_label_fit_free(&row->fit);
     /* The text ends at its anchor. At 45 degrees it comes from the lower left. */
     double left = h, below = w;
-    if (chart->x_axis_label_angle == 45) left = below = (w + h) * 0.7072;
+    if (angle == 45) left = below = (w + h) * 0.7072;
     double x0 = (left + 2 - at * plot->x1) / (1 - at);
-    double y1 = H - 3 - y - below;
+    double y1 = H - 3 - y - below - drop;
     if (x0 > plot->x0) plot->x0 = x0 < least->x0 ? (int)ceil(x0) : least->x0;
     if (y1 < plot->y1) plot->y1 = y1 > least->y1 ? (int)y1 : least->y1;
 }

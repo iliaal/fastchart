@@ -103,7 +103,7 @@ int fastchart_gantt_render_to_target(fastchart_gantt_obj *self, fastchart_target
     fastchart_palette_init(t, (int)self->theme, &pal);
     fastchart_palette_apply_overrides(t, (fastchart_obj *)self, &pal);
 
-    int label_pad = 0;
+    int label_pad = 0, row_h = 0;
     if (self->gantt_show_labels) {
         const char *font = fastchart_resolve_font((fastchart_obj *)self, FC_FONT_LABEL);
         if (font) {
@@ -115,6 +115,7 @@ int fastchart_gantt_render_to_target(fastchart_gantt_obj *self, fastchart_target
                 int w = 0, h = 0;
                 if (fastchart_text_measure(t, font, size, tasks[i].name, &w, &h, NULL, 0) == 0) {
                     if (w > max_w) max_w = w;
+                    if (h > row_h) row_h = h;
                 }
             }
             label_pad = max_w + 12;
@@ -122,7 +123,7 @@ int fastchart_gantt_render_to_target(fastchart_gantt_obj *self, fastchart_target
     }
     fastchart_rect plot;
     fastchart_time_range time_range = { t_min, t_max, label_pad, NULL };
-    fastchart_axis_ranges ranges = { .time = &time_range };
+    fastchart_axis_ranges ranges = { .time = &time_range, .rows_height = n_tasks * row_h };
     fastchart_compute_layout_ex((fastchart_obj *)self, t, 1, 1, NULL, 0,
                                 (const char *const *)self->category_labels,
                                 self->n_category_labels, &ranges, &plot);

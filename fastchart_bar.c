@@ -248,7 +248,7 @@ int fastchart_bar_render_to_target(fastchart_bar_obj *self, fastchart_target_t *
 
     fastchart_rect plot;
     fastchart_palette pal;
-    fastchart_axis_ranges ranges = { .y = &range };
+    fastchart_axis_ranges ranges = { .y = &range, .n_categories = n_categories };
     fastchart_render_cartesian_setup((fastchart_obj *)self, t,
                                      1, 1, NULL, 0, &ranges, &plot, &pal);
 
