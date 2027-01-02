@@ -491,6 +491,7 @@ int fastchart_text_draw_lines(fastchart_target_t *t,
         return -1;
     }
     if (!text || !*text) return 0;
+    fastchart_note_line_breaks(t, text);
 
     /* SVG path. fc_svg_emit_text handles rotation via transform=
      * "rotate(angle, x, y)"; text-anchor handles alignment.

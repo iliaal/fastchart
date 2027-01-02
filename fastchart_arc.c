@@ -51,6 +51,7 @@ static void arc_fit_label(fastchart_target_t *t, const char *font, double size,
 {
     arc_free_label(label);
     label->text = text;
+    fastchart_note_line_breaks(t, text);
     fastchart_label_lines lines = t->label_layout.lines;
     int extra = lines == FASTCHART_LINES_AFTER ? 0
         : fastchart_later_lines_height(t, font, size, text);

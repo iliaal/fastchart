@@ -70,10 +70,12 @@ $repeat = fn(array $names, int $n) => array_map(fn($i) => $names[$i % count($nam
 $values = fn(int $n) => array_map(fn($i) => 100 + $i * 37 % 900, range(1, $n));
 $pairs = ["Jan\nkg", "Feb\nnet", "off\njpg"];
 $rows = fn(array $names, string $key) => array_map(fn($name, $v) => ['label' => $name, $key => $v], $names, $values(count($names)));
+$box = fn(string $name) => ['min' => 1, 'q1' => 2, 'median' => 3, 'q3' => 4, 'max' => 5, 'label' => $name];
 $charts = [
     'LineChart' => fn($w, $h) => (new LineChart($w, $h))->setSeries([['data' => $values(16)]])->setCategoryLabels($repeat($pairs, 16)),
     'BarChart, Y labels with lines' => fn($w, $h) => (new BarChart($w, $h))->setSeries([['data' => $values(7)]])->setCategoryLabels($repeat(["Units sold\nkg\nx", 'a'], 7))->setYAxisLabelFormat("%.0f\nkg"),
     'BoxPlot' => fn($w, $h) => (new BoxPlot($w, $h))->setBoxes(array_fill(0, 12, [1, 2, 3, 4, 5]))->setCategoryLabels($repeat($pairs, 12)),
+    'BoxPlot, names of the boxes' => fn($w, $h) => (new BoxPlot($w, $h))->setBoxes(array_map($box, $repeat($pairs, 12))),
     'Waterfall' => fn($w, $h) => (new Waterfall($w, $h))->setBars($rows($repeat($pairs, 14), 'value')),
     'ParetoChart' => fn($w, $h) => (new ParetoChart($w, $h))->setBars($rows($repeat(["jpg\nnet", "off\nm²"], 14), 'value')),
     'ViolinPlot' => fn($w, $h) => (new ViolinPlot($w, $h))->setGroups(array_map(fn($n) => ['label' => $n, 'values' => [1, 2, 3, 4, 9]], $repeat($pairs, 12))),
@@ -116,6 +118,48 @@ foreach ([['LineChart', 90, 280], ['Waterfall', 90, 320], ['ParetoChart', 90, 30
     $n += wrong($charts[$name]($w, 320)->setXAxisLabelAngle($angle)->setFontSize(12), $w, 320, true);
 }
 echo "boxes around lines: $n wrong\n";
+/* Box names come from either setter. */
+$names = ["Jan\nkg", "off\nnet"];
+$wrong = $differ = 0;
+foreach ([180, 240, 300, 400] as $w) foreach ([160, 240] as $h) foreach ([45, 90] as $angle) foreach ([8, 9, 10, 12] as $size) {
+    [$own, $set] = array_map(fn($chart) => $chart->setXAxisLabelAngle($angle)->setFontSize($size), [
+        (new BoxPlot($w, $h))->setBoxes(array_map($box, $repeat($names, 10))),
+        (new BoxPlot($w, $h))->setBoxes(array_map($box, $repeat(['x'], 10)))->setCategoryLabels($repeat($names, 10)),
+    ]);
+    $differ += $own->renderSvg() !== $set->renderSvg();
+    if ($w === 240 && $h === 240) $wrong += wrong($own, $w, $h);
+}
+echo "box names: $differ differ, $wrong wrong\n";
+/* A title or number format with a line break is enough, without one in the labels. */
+$plain = fn($w, $h) => (new BoxPlot($w, $h))->setBoxes(array_map($box, $repeat(['Jan', 'net sales', 'per year', '2026'], 10)));
+$stock = fn($w, $h) => (new StockChart($w, $h))->setOhlcv([[0, 10, 14, 8, 11], [864000, 10, 14, 8, 11]]);
+foreach ([
+    'setYAxisTitle' => [$plain, 45, 12, 160, 340],
+    'setSecondaryYAxisTitle' => [$plain, 45, 12, 160, 300],
+    'setYAxisLabelFormat' => [$plain, 45, 10, 240, 260],
+    'setXAxisLabelFormat' => [$stock, 90, 14, 240, 200],
+] as $setter => [$make, $angle, $size, $h, $from]) {
+    $wrong = 0;
+    for ($w = $from; $w <= 400; $w += 20) {
+        $chart = $make($w, $h)->setSecondaryYAxis($setter === 'setSecondaryYAxisTitle')->setXAxisLabelAngle($angle)->setFontSize($size);
+        $wrong += wrong($chart->$setter(str_ends_with($setter, 'Format') ? "%.0f\nkg" : "Jan\nkg"), $w, $h);
+    }
+    echo "$setter: $wrong wrong\n";
+}
+/* A text that the chart doesn't draw changes nothing. */
+$one = $repeat(['Units sold', 'per year', 'net'], 14);
+$same = [];
+foreach ([
+    'ParetoChart' => [fn($w) => (new ParetoChart($w, 240))->setBars($rows($one, 'value')), ['setCategoryLabels' => $pairs, 'setXAxisTitle' => "a\nb"]],
+    'ViolinPlot' => [fn($w) => (new ViolinPlot($w, 240))->setGroups(array_map(fn($n) => ['label' => $n, 'values' => [1, 2, 3]], $one)), ['setCategoryLabels' => $pairs, 'setYAxisTitle' => "a\nb"]],
+    'MarimekkoChart' => [fn($w) => (new MarimekkoChart($w, 240))->setColumns(array_map(fn($n) => ['label' => $n, 'segments' => [['value' => 1]]], $one)), ['setXAxisLabelFormat' => "%.0f\nkg"]],
+    'ScatterChart' => [fn($w) => (new ScatterChart($w, 240))->setPoints([[1e6, 1], [9e6, 5]]), ['setCategoryLabels' => $pairs]],
+    'ArcDiagram' => [fn($w) => (new ArcDiagram($w, 240))->setNodes(array_map(fn($n) => ['label' => $n], $one))->setLinks([['from' => 0, 'to' => 9, 'value' => 1]]), ['setXAxisTitle' => "a\nb"]],
+] as $name => [$make, $setters]) foreach ($setters as $setter => $value) foreach ([200, 300, 400] as $w) {
+    $chart = fn() => $make($w)->setXAxisLabelAngle(45);
+    if ($chart()->$setter($value)->renderSvg() !== $chart()->renderSvg()) $same["$name $setter"] = 1;
+}
+echo 'changed by a text that is not drawn: ', implode(', ', array_keys($same)) ?: 'none', "\n";
 /* The labels are also clear of the nodes, which are larger the more links they have. */
 function on_nodes(Chart $chart): int {
     preg_match_all('~<(?:circle|ellipse) cx="(\S+)" cy="(\S+)" rx?="(\S+)"~', $chart->setSvgTextMode(Chart::SVG_TEXT_PATHS)->renderSvg(), $nodes, PREG_SET_ORDER);
@@ -152,6 +196,8 @@ BarChart, Y labels with lines at 45: none
 BarChart, Y labels with lines at 90: none
 BoxPlot at 45: none
 BoxPlot at 90: none
+BoxPlot, names of the boxes at 45: none
+BoxPlot, names of the boxes at 90: none
 Waterfall at 45: none
 Waterfall at 90: none
 ParetoChart at 45: none
@@ -174,4 +220,10 @@ names of two lengths: 0 wrong
 narrow violins: 0 wrong
 wide columns: 0 wrong
 boxes around lines: 0 wrong
+box names: 0 differ, 0 wrong
+setYAxisTitle: 0 wrong
+setSecondaryYAxisTitle: 0 wrong
+setYAxisLabelFormat: 0 wrong
+setXAxisLabelFormat: 0 wrong
+changed by a text that is not drawn: none
 arcs with two large nodes: 0 wrong, 0 on a node

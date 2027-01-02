@@ -2189,6 +2189,7 @@ void fastchart_draw_spaced_x_label(fastchart_target_t *t, const fastchart_obj *c
         fastchart_text_draw(t, font, size, color, x, y, align, text, NULL, 0);
         return;
     }
+    fastchart_note_line_breaks(t, text);
     size *= 1 - t->label_layout.smaller;
     fastchart_label_lines lines = t->label_layout.lines;
     int more = fastchart_later_lines_height(t, font, size, text);

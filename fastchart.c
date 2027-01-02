@@ -6755,7 +6755,8 @@ static int render_chart(fastchart_obj *self, zend_class_entry *ce,
     return -1;
 }
 
-/* Whether a label or title of the axes can have several lines. */
+/* Whether a label or title of the axes can have several lines. Some charts
+ * don't draw all of these, which the first layout shows. */
 static bool has_line_breaks(const fastchart_obj *self, zend_class_entry *ce)
 {
 	if (ce == fastchart_word_cloud_ce) return false;
@@ -6787,6 +6788,8 @@ static bool has_line_breaks(const fastchart_obj *self, zend_class_entry *ce)
 		RETURN_IF_LINE_BREAK(fastchart_violin_obj, groups, group_count);
 	} else if (ce == fastchart_arc_diagram_ce) {
 		RETURN_IF_LINE_BREAK(fastchart_arc_obj, nodes, node_count);
+	} else if (ce == fastchart_box_plot_ce) {
+		RETURN_IF_LINE_BREAK(fastchart_boxplot_obj, entries, entry_count);
 	}
 #undef RETURN_IF_LINE_BREAK
 	return false;
@@ -6818,11 +6821,11 @@ static int dispatch_chart_render(fastchart_obj *self, zend_class_entry *ce,
 			trial.label_layout = layouts[i];
 			int rc = render_chart(self, ce, &trial);
 			int clashes = fastchart_text_clashes(&boxes, (int)self->width, (int)self->height, least);
-			bool full = boxes.full;
+			bool done = boxes.full || !boxes.line_breaks;
 			fastchart_text_boxes_free(&boxes);
 			fastchart_target_release(&trial);
 			if (rc != 0 || EG(exception) || fastchart_oom_pending()) return -1;
-			if (full) break;
+			if (done) break;
 			if (clashes < least) {
 				least = clashes;
 				t->label_layout = layouts[i];
