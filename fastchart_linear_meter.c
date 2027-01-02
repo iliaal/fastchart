@@ -104,11 +104,17 @@ int fastchart_linear_meter_render_to_target(fastchart_linear_meter_obj *self, fa
     /* Move the bar where its labels, placed further down, would run off
      * the canvas or into the title. */
     int title_bottom = fastchart_title_bottom(t, title_font, title_size, title_h);
+    int value_up = 0;    /* room for the value's later lines */
     if (font && !forced_plot) {
         if (self->meter_orientation == FASTCHART_METER_HORIZONTAL) {
-            fastchart_fit_span(&bar_y0, &bar_y1,
-                title_bottom + 16 + (int)(size * 1.4),
-                H - 2 - (int)(size * 1.5) - (int)(size / 3.0), 12);
+            int lo = title_bottom + 16 + (int)(size * 1.4);
+            int ends = fastchart_text_later_lines(t, font, size, max_buf);
+            int hi = H - 2 - (int)(size * 1.5) - (int)(size / 3.0) - ends;
+            /* Too short for all: only move down while the last row is inside. */
+            if (ends && hi - lo < 12 && bar_y1 <= hi) lo = hi - 12;
+            value_up = fastchart_text_later_lines(t, font, size * 1.1, val_buf);
+            if (hi - lo - value_up < 12) value_up = 0;
+            fastchart_fit_span(&bar_y0, &bar_y1, lo + value_up, hi, 12);
         } else if (bar_y0 - (int)size >= title_bottom) {
             /* Beside a title that runs into the bar, moving could make the
              * value run into the title. */
@@ -194,10 +200,11 @@ int fastchart_linear_meter_render_to_target(fastchart_linear_meter_obj *self, fa
                                 bar_x1, label_y, FASTCHART_ALIGN_RIGHT,
                                 max_buf, NULL, 0);
             int px = bar_x0 + (int)(frac * (bar_x1 - bar_x0));
+            int val_y = bar_y0 - 16 - value_up;
             fastchart_text_draw(t, font, size * 1.1, pal.text,
                                 forced_plot ? px : fastchart_fit_center(t, font,
-                                    size * 1.1, val_buf, px, bar_y0 - 16, W, title_bottom),
-                                bar_y0 - 16, FASTCHART_ALIGN_CENTER,
+                                    size * 1.1, val_buf, px, val_y, W, title_bottom),
+                                val_y, FASTCHART_ALIGN_CENTER,
                                 val_buf, NULL, 0);
         } else {
             int label_x = bar_x0 - 8;
