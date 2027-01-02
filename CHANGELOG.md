@@ -72,6 +72,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   every value up to 1 the same circle.
 - `NetworkChart` no longer mirrors its layout or places nodes outside a plot
   under 48 px.
+- `ContourChart` joins the two high corners of a grid cell when the cell's
+  average reaches the level. It always kept them apart, which drew a diagonal
+  ridge as a row of separate islands.
 - `LinearMeter` prints the real value when it is outside the range, not the
   nearest bound.
 - `PolarChart` draws a series of a single point and its legend entry.

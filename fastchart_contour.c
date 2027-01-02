@@ -208,8 +208,14 @@ int fastchart_contour_render_to_target(fastchart_contour_obj *self, fastchart_ta
                               x0, y0, cell_w, cell_h, &p_left_x, &p_left_y);
 
                 /* 16 cases. Cases 0 and 15 -> no crossing. Saddle
-                 * cases (5, 10) draw two segments; resolve by averaging
-                 * to the canonical pairing. */
+                 * cases (5, 10) draw two segments, each around a corner
+                 * above the level. When the cell's average reaches the
+                 * level, the high corners are joined through the middle,
+                 * so the segments go around the low corners instead. */
+                if ((idx == 5 || idx == 10)
+                    && v00 * 0.25 + v01 * 0.25 + v10 * 0.25 + v11 * 0.25 >= L) {
+                    idx = 15 - idx;
+                }
                 int color = isoline_color;
                 switch (idx) {
                     case 1: case 14:
