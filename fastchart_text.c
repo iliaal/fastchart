@@ -135,6 +135,54 @@ static int align_to_target(fastchart_align a)
     }
 }
 
+void fastchart_text_overhang(const char *font_path, double font_size,
+                             const char *text, bool align_right, int width,
+                             double *out_left, double *out_right)
+{
+    *out_left = *out_right = 0;
+    if (!font_path || !text
+        || fc_flatten_usable(font_path, font_size * (4.0 / 3.0), NULL, 0) != 0) {
+        return;
+    }
+    FT_Face face = fastchart_ft_face(font_path);
+    /* The size set above, in 1/64 of a point at 96 dpi. */
+    int32_t size_64 = (int32_t)face->size->metrics.x_ppem * 48;
+    bool any = false;
+    for (const char *line = text; ; ) {
+        const char *nl = strchr(line, '\n');
+        const unsigned char *p = (const unsigned char *)line;
+        const unsigned char *end = p + (nl ? (size_t)(nl - line) : strlen(line));
+        uint32_t cp, first = 0, last = 0;
+        long advance = 0;
+        int32_t adv;
+        while ((p = fc_utf8_next_cp(p, end, &cp)) != NULL) {
+            if (!first) first = cp;
+            last = cp;
+            if (fastchart_measured_advance(face, size_64, 96, cp, &adv) == 0) advance += adv;
+        }
+        /* Only the ends of a line can reach past its advance width. */
+        double past[2] = { 0, 0 };
+        for (int i = 0; first && i < 2; i++) {
+            if (FT_Load_Glyph(face, FT_Get_Char_Index(face, i ? last : first),
+                              FT_LOAD_NO_BITMAP | FT_LOAD_NO_HINTING)) {
+                continue;
+            }
+            const FT_Glyph_Metrics *m = &face->glyph->metrics;
+            past[i] = (i ? m->horiBearingX + m->width - m->horiAdvance
+                         : -m->horiBearingX) / 64.0;
+        }
+        if (first) {
+            double start = align_right ? width - advance / 64.0 : 0;
+            double left = past[0] - start, right = start + advance / 64.0 + past[1] - width;
+            if (!any || left > *out_left) *out_left = left;
+            if (!any || right > *out_right) *out_right = right;
+            any = true;
+        }
+        if (!nl) break;
+        line = nl + 1;
+    }
+}
+
 int fastchart_text_draw(fastchart_target_t *t,
                         const char *font_path, double font_size,
                         int color, int x, int y,
