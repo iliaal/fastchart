@@ -75,9 +75,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `LinearMeter` prints the real value when it is outside the range, not the
   nearest bound.
 - `PolarChart` draws a series of a single point and its legend entry.
-- `RadarChart` draws a smaller circle, down to half its size, for category
-  labels that were cut at the left, right or bottom edge, unless labels would
-  then touch each other. `setPlotRect()` keeps the size it sets.
+- `RadarChart` draws a smaller circle, down to half its size, for labels that
+  were cut at an edge, unless they would then touch other text or the legend.
+  It adds about 45 µs per render there. `setPlotRect()` keeps the size it sets.
 - With `SVG_TEXT_NATIVE`, a font family such as "Source Sans 3" is quoted, so
   renderers no longer ignore it.
 - A PNG cut off inside a chunk is rejected instead of making the decoder

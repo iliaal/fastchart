@@ -537,6 +537,12 @@ void fastchart_draw_legend(fastchart_target_t *t, fastchart_obj *chart,
                            const int *colors,
                            const char *const *labels);
 
+/* What fastchart_draw_legend() would cover. Returns false when it draws
+ * nothing. */
+bool fastchart_legend_box(fastchart_target_t *t, fastchart_obj *chart,
+                          const fastchart_rect *plot, int n_entries,
+                          const char *const *labels, fastchart_box *area);
+
 /* Build and draw the series legend: one swatch+label per labeled
  * series, colored by the rotating palette index `s % PALETTE_SERIES_N`.
  * A labeled series always gets an entry, even when it carries no data.
@@ -591,5 +597,10 @@ void fastchart_draw_v_annotations_time(fastchart_target_t *t, fastchart_obj *cha
  * defaults to pal->text. No-op if there are no annotations. */
 void fastchart_draw_text_annotations(fastchart_target_t *t, fastchart_obj *chart,
                                      const fastchart_palette *pal);
+
+/* What the letters of those cover, for chart->text_annotation_count entries.
+ * Returns how many it set. */
+int fastchart_text_annotation_inks(fastchart_target_t *t, fastchart_obj *chart,
+                                   fastchart_ink_box *inks);
 
 #endif /* FASTCHART_AXIS_H */
