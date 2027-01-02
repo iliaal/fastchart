@@ -74,6 +74,16 @@ void fastchart_text_overhang(const char *font_path, double font_size,
                              const char *text, bool align_right, int width,
                              double *out_left, double *out_right);
 
+/* What the letters of a text drawn at (0, 0) cover, in pixels. */
+typedef struct {
+    double x0, y0, x1, y1;
+} fastchart_ink_box;
+
+/* Measure it from the outline of every letter. Empty without a usable font. */
+fastchart_ink_box fastchart_text_ink_box(fastchart_target_t *t, const char *font_path,
+                                         double font_size, fastchart_align align,
+                                         const char *text);
+
 /* Height of one line of text in pixels, from ascender to descender. */
 static inline int fastchart_text_line_height(fastchart_target_t *t,
     const char *font_path, double font_size)

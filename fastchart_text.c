@@ -14,6 +14,7 @@
 #include "config.h"
 #endif
 
+#include <limits.h>
 #include <math.h>
 #include <string.h>
 #include <stdio.h>
@@ -178,6 +179,53 @@ void fastchart_text_overhang(const char *font_path, double font_size,
             any = true;
         }
         if (!nl) break;
+        line = nl + 1;
+    }
+}
+
+fastchart_ink_box fastchart_text_ink_box(fastchart_target_t *t, const char *font_path,
+                                         double font_size, fastchart_align align,
+                                         const char *text)
+{
+    fastchart_ink_box ink = { 0, 0, 0, 0 };
+    double line_step = line_advance(fastchart_target_get_dpi(t), font_path, font_size);
+    if (fc_flatten_usable(font_path, font_size * (4.0 / 3.0), NULL, 0) != 0) return ink;
+    FT_Face face = fastchart_ft_face(font_path);
+    /* The size set above, in 1/64 of a point at 96 dpi. */
+    int32_t size_64 = (int32_t)face->size->metrics.x_ppem * 48;
+    bool any = false;
+    double y = 0;
+    for (const char *line = text; ; y += line_step) {
+        const char *nl = strchr(line, '\n');
+        const unsigned char *p = (const unsigned char *)line;
+        const unsigned char *end = p + (nl ? (size_t)(nl - line) : strlen(line));
+        uint32_t cp;
+        long advance = 0, x0 = LONG_MAX, x1 = LONG_MIN;
+        while ((p = fc_utf8_next_cp(p, end, &cp)) != NULL) {
+            int32_t adv;
+            if (fastchart_measured_advance(face, size_64, 96, cp, &adv) != 0) continue;
+            if (FT_Load_Glyph(face, FT_Get_Char_Index(face, cp),
+                              FT_LOAD_NO_BITMAP | FT_LOAD_NO_HINTING) == 0
+                && face->glyph->metrics.width > 0) {
+                const FT_Glyph_Metrics *m = &face->glyph->metrics;
+                long left = advance + m->horiBearingX;
+                double top = y - m->horiBearingY / 64.0;
+                if (left < x0) x0 = left;
+                if (left + m->width > x1) x1 = left + m->width;
+                if (!any || top < ink.y0) ink.y0 = top;
+                if (!any || top + m->height / 64.0 > ink.y1) ink.y1 = top + m->height / 64.0;
+                if (!any) ink.x0 = INFINITY, ink.x1 = -INFINITY;
+                any = true;
+            }
+            advance += adv;
+        }
+        if (x0 <= x1) {
+            double start = align == FASTCHART_ALIGN_CENTER ? advance / -128.0
+                : align == FASTCHART_ALIGN_RIGHT ? advance / -64.0 : 0;
+            ink.x0 = fmin(ink.x0, start + x0 / 64.0);
+            ink.x1 = fmax(ink.x1, start + x1 / 64.0);
+        }
+        if (!nl) return ink;
         line = nl + 1;
     }
 }

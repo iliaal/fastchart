@@ -2018,15 +2018,18 @@ int fastchart_x_time_to_pixel(const fastchart_rect *plot,
     return plot->x0 + (int)(frac * (double)w + 0.5);
 }
 
-void fastchart_draw_legend(fastchart_target_t *t, fastchart_obj *chart,
-                           const fastchart_rect *plot,
-                           const fastchart_palette *pal,
-                           int n_entries,
-                           const int *colors,
-                           const char *const *labels)
+/* Draw the legend, or only set `area` to what it covers if that isn't NULL.
+ * Returns false when there is none. */
+static bool draw_legend(fastchart_target_t *t, fastchart_obj *chart,
+                        const fastchart_rect *plot,
+                        const fastchart_palette *pal,
+                        int n_entries,
+                        const int *colors,
+                        const char *const *labels,
+                        fastchart_box *area)
 {
-    if (n_entries < 1) return;
-    if (chart->legend_position == FASTCHART_LEGEND_NONE) return;
+    if (n_entries < 1) return false;
+    if (chart->legend_position == FASTCHART_LEGEND_NONE) return false;
 
     /* Defer the "no usable font" decision to fastchart_resolve_font:
      * it knows about per-role overrides, so a chart with no global
@@ -2036,7 +2039,7 @@ void fastchart_draw_legend(fastchart_target_t *t, fastchart_obj *chart,
     double base = chart->font_size > 0 ? chart->font_size : FASTCHART_DEFAULT_FONT_SIZE;
     double size = fastchart_resolve_font_size(chart, FC_FONT_LABEL, base);
     const char *font = fastchart_resolve_font(chart, FC_FONT_LABEL);
-    if (!font) return;
+    if (!font) return false;
 
     int swatch_w  = 14;
     int swatch_h  = 10;
@@ -2061,7 +2064,7 @@ void fastchart_draw_legend(fastchart_target_t *t, fastchart_obj *chart,
         }
         rows++;
     }
-    if (rows == 0) return;
+    if (rows == 0) return false;
 
     int box_w = outer_pad * 2 + swatch_w + gap + max_label_w;
     int box_h = outer_pad * 2 + rows * row_h + (rows - 1) * row_pad;
@@ -2090,6 +2093,10 @@ void fastchart_draw_legend(fastchart_target_t *t, fastchart_obj *chart,
     int y1 = y0 + box_h;
     if (x0 < plot->x0 + 6) x0 = plot->x0 + 6;
     if (y0 < plot->y0 + 6) y0 = plot->y0 + 6;
+    if (area) {
+        *area = (fastchart_box){ x0, y0, x1 + 1, y1 + 1 };
+        return true;
+    }
 
     fastchart_target_rect(t, x0, y0, x1 - x0 + 1, y1 - y0 + 1,
                           pal->plot_bg, 1, 0);
@@ -2114,6 +2121,24 @@ void fastchart_draw_legend(fastchart_target_t *t, fastchart_obj *chart,
 
         row_y += row_h + row_pad;
     }
+    return true;
+}
+
+void fastchart_draw_legend(fastchart_target_t *t, fastchart_obj *chart,
+                           const fastchart_rect *plot,
+                           const fastchart_palette *pal,
+                           int n_entries,
+                           const int *colors,
+                           const char *const *labels)
+{
+    draw_legend(t, chart, plot, pal, n_entries, colors, labels, NULL);
+}
+
+bool fastchart_legend_box(fastchart_target_t *t, fastchart_obj *chart,
+                          const fastchart_rect *plot, int n_entries,
+                          const char *const *labels, fastchart_box *area)
+{
+    return draw_legend(t, chart, plot, NULL, n_entries, NULL, labels, area);
 }
 
 void fastchart_draw_series_legend(fastchart_target_t *t, fastchart_obj *chart,
@@ -2696,16 +2721,19 @@ void fastchart_draw_horizontal_bar_annotations(fastchart_target_t *t, fastchart_
     } ZEND_HASH_FOREACH_END();
 }
 
-void fastchart_draw_text_annotations(fastchart_target_t *t, fastchart_obj *chart,
-                                     const fastchart_palette *pal)
+/* Draw the text annotations, or only set `inks` to what their letters cover
+ * if that isn't NULL. Returns their number. */
+static int draw_text_annotations(fastchart_target_t *t, fastchart_obj *chart,
+                                 const fastchart_palette *pal, fastchart_ink_box *inks)
 {
+    int n = 0;
     zval *list_zv = zend_hash_str_find(Z_ARRVAL(chart->config),
                                        "text_annotations",
                                        sizeof("text_annotations") - 1);
-    if (!list_zv || Z_TYPE_P(list_zv) != IS_ARRAY) return;
+    if (!list_zv || Z_TYPE_P(list_zv) != IS_ARRAY) return 0;
 
     const char *font = fastchart_resolve_font(chart, FC_FONT_ANNOTATION);
-    if (!font) return;
+    if (!font) return 0;
     double base = chart->font_size > 0 ? chart->font_size : FASTCHART_DEFAULT_FONT_SIZE;
     double size = fastchart_resolve_font_size(chart, FC_FONT_ANNOTATION, base);
 
@@ -2720,6 +2748,12 @@ void fastchart_draw_text_annotations(fastchart_target_t *t, fastchart_obj *chart
 
         int x = (int)Z_LVAL_P(x_zv);
         int y = (int)Z_LVAL_P(y_zv);
+        if (inks) {
+            fastchart_ink_box ink = fastchart_text_ink_box(t, font, size, FASTCHART_ALIGN_LEFT,
+                                                           Z_STRVAL_P(t_zv));
+            inks[n++] = (fastchart_ink_box){ ink.x0 + x, ink.y0 + y, ink.x1 + x, ink.y1 + y };
+            continue;
+        }
         int color = pal->text;
         zval *c_zv = zend_hash_str_find(Z_ARRVAL_P(entry), "color", sizeof("color") - 1);
         if (c_zv && Z_TYPE_P(c_zv) == IS_LONG) {
@@ -2729,6 +2763,19 @@ void fastchart_draw_text_annotations(fastchart_target_t *t, fastchart_obj *chart
         fastchart_text_draw(t, font, size, color, x, y,
                             FASTCHART_ALIGN_LEFT, Z_STRVAL_P(t_zv), NULL, 0);
     } ZEND_HASH_FOREACH_END();
+    return n;
+}
+
+void fastchart_draw_text_annotations(fastchart_target_t *t, fastchart_obj *chart,
+                                     const fastchart_palette *pal)
+{
+    draw_text_annotations(t, chart, pal, NULL);
+}
+
+int fastchart_text_annotation_inks(fastchart_target_t *t, fastchart_obj *chart,
+                                   fastchart_ink_box *inks)
+{
+    return draw_text_annotations(t, chart, NULL, inks);
 }
 
 /* Most ticks fastchart_draw_x_axis_time() draws. */
