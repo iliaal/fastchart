@@ -172,6 +172,20 @@ typedef struct {
 	bool exhausted;
 } fastchart_label_budget;
 
+/* Where the lines of a rotated axis label go. */
+typedef enum {
+    FASTCHART_LINES_FITTED = 0,  /* next to the other labels, see fastchart_fit_label() */
+    FASTCHART_LINES_JOINED,      /* all on one */
+    FASTCHART_LINES_AFTER,       /* a line height apart, the first one at the tick */
+} fastchart_label_lines;
+
+/* How a chart with line breaks in the texts of its axes is laid out. */
+typedef struct {
+    fastchart_label_lines lines;
+    double smaller;    /* the part of their size that rotated labels give up */
+    bool no_room;      /* the margins are those for texts with one line */
+} fastchart_label_layout;
+
 typedef struct fastchart_target {
     int kind;
     /* SVG backend state. */
@@ -239,6 +253,10 @@ typedef struct fastchart_target {
     fastchart_target_font_cache_entry font_cache[FASTCHART_TARGET_FONT_CACHE];
     int font_cache_n;
 
+    /* Set while a chart is only laid out: nothing is drawn, and the boxes of
+     * its texts are kept here. See fastchart_text_keep(). */
+    struct fastchart_text_boxes *boxes;
+    fastchart_label_layout label_layout;
 } fastchart_target_t;
 
 /* Initialise as an SVG-backed target writing into `buf`. width/height
@@ -288,6 +306,11 @@ uint32_t fastchart_target_color_to_rgba(fastchart_target_t *t, int handle);
 
 void fastchart_target_get_dims(fastchart_target_t *t, int *w, int *h);
 int  fastchart_target_get_dpi(fastchart_target_t *t);
+
+/* A target like `t`, before anything is drawn to it, that only collects the
+ * boxes of texts. fastchart_target_release() frees its own state. */
+fastchart_target_t fastchart_target_for_layout(const fastchart_target_t *t,
+                                               struct fastchart_text_boxes *boxes);
 
 /* Primitives. All take a color HANDLE (not an rgba). thickness >= 1;
  * fill is 0/1. dash is FASTCHART_DASH_*. */

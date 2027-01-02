@@ -51,9 +51,15 @@ static void arc_fit_label(fastchart_target_t *t, const char *font, double size,
 {
     arc_free_label(label);
     label->text = text;
-    int extra = fastchart_extra_lines_height(t, font, size, text);
-    fastchart_fit_label(45, font, size, text, extra, longest, down ? 1 : 0,
-                        before, after, next, fit);
+    fastchart_label_lines lines = t->label_layout.lines;
+    int extra = lines == FASTCHART_LINES_AFTER ? 0
+        : fastchart_later_lines_height(t, font, size, text);
+    fit->span = extra;
+    fit->join = lines == FASTCHART_LINES_JOINED;
+    if (lines != FASTCHART_LINES_AFTER) {
+        fastchart_fit_label(45, font, size, text, extra, longest, down ? 1 : 0,
+                            before, after, next, fit);
+    }
     if (fit->line) {
         label->text = label->joined = fit->line;
         extra = 0;
@@ -112,6 +118,14 @@ static int arc_node_radius(double incident, double max_incident)
 {
     int r = (int)(3.0 + (incident / max_incident) * 6.0);
     return r < 3 ? 3 : r;
+}
+
+/* How far from its node's center a label starts. Joined ones all start as far
+ * as those of the largest nodes, so that they are equally far apart. */
+static int arc_label_radius(const fastchart_target_t *t, double incident, double max_incident)
+{
+    return arc_node_radius(t->label_layout.lines == FASTCHART_LINES_JOINED ? max_incident : incident,
+                           max_incident);
 }
 
 /* Arc diagram: nodes sit on a single baseline, each link is drawn as a
@@ -176,10 +190,12 @@ int fastchart_arc_render_to_target(fastchart_arc_obj *self, fastchart_target_t *
     const char *font = fastchart_resolve_font((fastchart_obj *)self, FC_FONT_LABEL);
     double size = fastchart_resolve_font_size(
         (fastchart_obj *)self, FC_FONT_LABEL, base_size);
+    size *= 1 - t->label_layout.smaller;
     arc_label *labels = ecalloc(self->node_count, sizeof(*labels));
     bool lines = false;
     for (int i = 0; i < self->node_count; i++) {
-        lines = lines || (self->nodes[i].label && strchr(self->nodes[i].label, '\n'));
+        lines = lines || (self->nodes[i].label && strchr(self->nodes[i].label, '\n')
+                          && !t->label_layout.no_room);
     }
     /* Less width for the plot puts the labels closer together. */
     int least_x1 = 0;
@@ -194,12 +210,12 @@ int fastchart_arc_render_to_target(fastchart_arc_obj *self, fastchart_target_t *
         for (int i = 0; i < self->node_count; i++) {
             const char *text = self->nodes[i].label;
             const char *next = i + 1 < self->node_count ? self->nodes[i + 1].label : NULL;
-            int r = arc_node_radius(incident[i], max_incident);
+            int r = arc_label_radius(t, incident[i], max_incident);
             double cx = plot_x0 + gap * i, after = 0;
             if (next) {
                 /* A larger node pushes its label along the baseline, and the
                  * right edge holds one back. */
-                int pushed = arc_node_radius(incident[i + 1], max_incident) - r;
+                int pushed = arc_label_radius(t, incident[i + 1], max_incident) - r;
                 after = gap + (down ? -pushed : pushed);
                 if (!down) {
                     after += arc_held_back(t, font, size, text, cx, W)
@@ -243,7 +259,7 @@ int fastchart_arc_render_to_target(fastchart_arc_obj *self, fastchart_target_t *
                 : (plot_x0 + plot_x1) / 2.0;
             int rise = 9 + (int)(size * 0.2) + (int)((labels[i].w + labels[i].h) * 0.7072) + 1
                 + arc_label_slide(t, font, size, &labels[i], (int)cx);
-            int most = strchr(self->nodes[i].label, '\n')
+            int most = lines && strchr(self->nodes[i].label, '\n')
                 ? (plot_y1 - plot_y0) * 7 / 8 : (plot_y1 - plot_y0) / 2;
             if (rise > most) rise = most;
             if (rise > label_band) label_band = rise;
@@ -329,9 +345,11 @@ int fastchart_arc_render_to_target(fastchart_arc_obj *self, fastchart_target_t *
         int cx = (int)node_x[i];
         int cy = (int)base_y;
         fastchart_target_ellipse(t, cx, cy, r, r, color, 1, 0);
+        fastchart_text_keep_clear(t, cx - r * 0.7, cy - r * 0.7, cx + r * 0.7, cy + r * 0.7);
         fastchart_target_ellipse(t, cx, cy, r, r, pal.border, 0, 1);
 
         if (labels[i].text) {
+            r = arc_label_radius(t, incident[i], max_incident);
             int ly = labels_below
                 ? cy + r + (int)(size * 0.6)
                 : cy - r - (int)(size * 0.2);

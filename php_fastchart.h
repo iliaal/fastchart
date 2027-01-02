@@ -77,6 +77,7 @@ typedef struct fc_glyph_cache_entry {
      * coordinates (y-down, already scaled to pixels). */
     char     *ops;           /* malloc'd, n_ops bytes; NULL when n_ops == 0 */
     float    *pts;           /* malloc'd, n_pts floats */
+    float     x0, y0, x1, y1;  /* what those points cover; 0 without any */
     uint16_t  n_ops;
     uint16_t  n_pts;
 } fc_glyph_cache_entry;

@@ -21,6 +21,7 @@
 #include <ft2build.h>
 #include FT_FREETYPE_H
 
+#include "php_fastchart.h"
 #include "fastchart_text.h"
 #include "fastchart_target.h"
 #include "fastchart_svg.h"
@@ -146,6 +147,10 @@ int fastchart_text_draw(fastchart_target_t *t,
         return -1;
     }
     if (!text || !*text) return 0;
+    if (t->boxes) {
+        return fastchart_text_draw_lines(t, font_path, font_size, color, x, y, align,
+                                         0, text, NULL, err_buf, err_buf_n);
+    }
 
     /* SVG path. text-anchor handles horizontal alignment so we don't
      * pre-measure; pass the alignment hint through and emit one
@@ -219,32 +224,200 @@ int fastchart_text_draw(fastchart_target_t *t,
     return 0;
 }
 
-fastchart_ink fastchart_text_ink(const char *font_path, double font_size,
-                                 const char *text, size_t len)
+static void add_box(fastchart_text_box **items, int *n, int *cap, fastchart_text_box box);
+
+/* The same for its letters, with a box for each of their parts, like the dot and
+ * the stem of an "i", if `boxes` isn't NULL. */
+static fastchart_ink line_ink(const char *font_path, double font_size,
+                              const char *text, size_t len, fastchart_text_boxes *boxes)
 {
     fastchart_ink ink = { 0, 0, 0, 0, 0 };
-    if (fc_flatten_usable(font_path, font_size * (4.0 / 3.0), NULL, 0) != 0) return ink;
+    double size_px = font_size * (4.0 / 3.0);
+    if (fc_flatten_usable(font_path, size_px, NULL, 0) != 0) return ink;
     FT_Face face = fastchart_ft_face(font_path);
+    uint16_t pix = size_px + 0.5 < 1 ? 1 : (uint16_t)(size_px + 0.5);
     const unsigned char *p = (const unsigned char *)text, *end = p + len;
     uint32_t cp;
     bool any = false;
     while ((p = fc_utf8_next_cp(p, end, &cp)) != NULL) {
-        if (FT_Load_Glyph(face, FT_Get_Char_Index(face, cp),
-                          FT_LOAD_NO_BITMAP | FT_LOAD_NO_HINTING)) continue;
-        const FT_Glyph_Metrics *m = &face->glyph->metrics;
-        if (m->width > 0) {
-            double left = ink.width + m->horiBearingX / 64.0;
-            double right = left + m->width / 64.0;
-            double top = m->horiBearingY / 64.0, bottom = m->height / 64.0 - top;
-            if (!any || left < ink.left) ink.left = left;
-            if (!any || right > ink.right) ink.right = right;
-            if (!any || top > ink.above) ink.above = top;
-            if (!any || bottom > ink.below) ink.below = bottom;
+        const fc_glyph_cache_entry *glyph = fastchart_resolve_glyph(face, pix, cp);
+        if (!glyph) continue;
+        if (glyph->n_ops > 0) {
+            double x0 = ink.width + glyph->x0, x1 = ink.width + glyph->x1;
+            if (!any || x0 < ink.left) ink.left = x0;
+            if (!any || x1 > ink.right) ink.right = x1;
+            if (!any || -glyph->y0 > ink.above) ink.above = -glyph->y0;
+            if (!any || glyph->y1 > ink.below) ink.below = glyph->y1;
             any = true;
         }
-        ink.width += face->glyph->advance.x / 64.0;
+        const float *at = glyph->pts;
+        for (int op = 0; boxes && op < glyph->n_ops; ) {
+            /* One part: a move and what follows it. */
+            double x0 = at[0], x1 = x0, y0 = at[1], y1 = y0;
+            do {
+                int n = glyph->ops[op] == 'Q' ? 2 : glyph->ops[op] == 'C' ? 3 : 1;
+                for (; n > 0; n--, at += 2) {
+                    if (at[0] < x0) x0 = at[0];
+                    if (at[0] > x1) x1 = at[0];
+                    if (at[1] < y0) y0 = at[1];
+                    if (at[1] > y1) y1 = at[1];
+                }
+                op++;
+            } while (op < glyph->n_ops && glyph->ops[op] != 'M');
+            add_box(&boxes->letters, &boxes->n_letters, &boxes->letters_cap, (fastchart_text_box) {
+                .u0 = ink.width + x0, .u1 = ink.width + x1, .v0 = y0, .v1 = y1,
+            });
+        }
+        ink.width += glyph->advance_x_64 / 64.0;
     }
     return ink;
+}
+
+fastchart_ink fastchart_text_ink(const char *font_path, double font_size,
+                                 const char *text, size_t len)
+{
+    return line_ink(font_path, font_size, text, len, NULL);
+}
+
+/* More texts than this are not checked against each other. */
+#define MAX_TEXT_BOXES 1000
+
+void fastchart_text_boxes_free(fastchart_text_boxes *boxes)
+{
+    if (boxes->items) efree(boxes->items);
+    if (boxes->letters) efree(boxes->letters);
+    memset(boxes, 0, sizeof(*boxes));
+}
+
+static void add_box(fastchart_text_box **items, int *n, int *cap, fastchart_text_box box)
+{
+    for (int i = 0; i < 4; i++) {
+        double u = i & 1 ? box.u1 : box.u0, v = i & 2 ? box.v1 : box.v0;
+        double x = u * box.cos_t + v * box.sin_t, y = v * box.cos_t - u * box.sin_t;
+        if (i == 0 || x < box.x0) box.x0 = x;
+        if (i == 0 || x > box.x1) box.x1 = x;
+        if (i == 0 || y < box.y0) box.y0 = y;
+        if (i == 0 || y > box.y1) box.y1 = y;
+    }
+    if (*n == *cap) {
+        *cap = *cap ? *cap * 2 : 64;
+        *items = safe_erealloc(*items, *cap, sizeof(box), 0);
+    }
+    (*items)[(*n)++] = box;
+}
+
+static void keep_box(fastchart_text_boxes *boxes, fastchart_text_box box)
+{
+    if (boxes->n == MAX_TEXT_BOXES) boxes->full = true;
+    if (!boxes->full) add_box(&boxes->items, &boxes->n, &boxes->cap, box);
+}
+
+void fastchart_text_keep_clear(fastchart_target_t *t, double x0, double y0,
+                               double x1, double y1)
+{
+    if (!t->boxes) return;
+    keep_box(t->boxes, (fastchart_text_box) {
+        .cos_t = 1, .u0 = x0, .u1 = x1, .v0 = y0, .v1 = y1,
+    });
+}
+
+/* The boxes of one line that is drawn at x, y. */
+static void keep_line(fastchart_text_boxes *boxes, const char *font, double size,
+                      double x, double y, fastchart_align align, double cos_t,
+                      double sin_t, const char *text, size_t len)
+{
+    if (boxes->full) return;
+    int first = boxes->n_letters;
+    fastchart_ink ink = line_ink(font, size, text, len, boxes);
+    if (ink.right <= ink.left) return;
+    double u = x * cos_t - y * sin_t, v = x * sin_t + y * cos_t;
+    if (align == FASTCHART_ALIGN_CENTER) u -= ink.width / 2;
+    if (align == FASTCHART_ALIGN_RIGHT) u -= ink.width;
+    fastchart_text_box box = {
+        .cos_t = cos_t, .sin_t = sin_t, .u0 = u + ink.left, .u1 = u + ink.right,
+        .v0 = v - ink.above, .v1 = v + ink.below,
+        .first = first, .n = boxes->n_letters - first,
+    };
+    for (int i = first; i < boxes->n_letters; i++) {
+        fastchart_text_box *letter = &boxes->letters[i];
+        int at = i;
+        letter->cos_t = cos_t;
+        letter->sin_t = sin_t;
+        letter->u0 += u;
+        letter->u1 += u;
+        letter->v0 += v;
+        letter->v1 += v;
+        add_box(&boxes->letters, &at, &boxes->letters_cap, *letter);
+    }
+    keep_box(boxes, box);
+}
+
+/* By how much two boxes overlap in the directions of `a`. */
+static double overlap_along(const fastchart_text_box *a, const fastchart_text_box *b)
+{
+    double u0 = INFINITY, u1 = -INFINITY, v0 = INFINITY, v1 = -INFINITY;
+    for (int i = 0; i < 4; i++) {
+        double bu = i & 1 ? b->u1 : b->u0, bv = i & 2 ? b->v1 : b->v0;
+        double x = bu * b->cos_t + bv * b->sin_t, y = bv * b->cos_t - bu * b->sin_t;
+        double u = x * a->cos_t - y * a->sin_t, v = x * a->sin_t + y * a->cos_t;
+        u0 = fmin(u0, u);
+        u1 = fmax(u1, u);
+        v0 = fmin(v0, v);
+        v1 = fmax(v1, v);
+    }
+    return fmin(fmin(a->u1, u1) - fmax(a->u0, u0), fmin(a->v1, v1) - fmax(a->v0, v0));
+}
+
+static double box_overlap(const fastchart_text_box *a, const fastchart_text_box *b)
+{
+    if (b->x0 >= a->x1 || b->x1 <= a->x0 || b->y0 >= a->y1 || b->y1 <= a->y0) return 0;
+    return fmin(overlap_along(a, b), overlap_along(b, a));
+}
+
+static int compare_boxes(const void *a, const void *b)
+{
+    double l = ((const fastchart_text_box *)a)->x0, r = ((const fastchart_text_box *)b)->x0;
+    return (l > r) - (l < r);
+}
+
+/* In pixels. Less than this doesn't show. */
+#define VISIBLE_CUT 0.25
+#define VISIBLE_OVERLAP 0.65
+
+enum { CLASH_BOXES = 1, CLASH_LETTERS = 1000, CLASH_CUT = 1000000 };
+
+static int pair_clash(const fastchart_text_boxes *boxes, const fastchart_text_box *a,
+                      const fastchart_text_box *b)
+{
+    if ((a->n == 0 && b->n == 0) || box_overlap(a, b) <= VISIBLE_OVERLAP) return 0;
+    if (a->n == 0 || b->n == 0) return CLASH_LETTERS;
+    for (int i = a->first; i < a->first + a->n; i++) {
+        const fastchart_text_box *letter = &boxes->letters[i];
+        if (box_overlap(letter, b) <= VISIBLE_OVERLAP) continue;
+        for (int j = b->first; j < b->first + b->n; j++) {
+            if (box_overlap(letter, &boxes->letters[j]) > VISIBLE_OVERLAP) return CLASH_LETTERS;
+        }
+    }
+    return CLASH_BOXES;
+}
+
+int fastchart_text_clashes(fastchart_text_boxes *boxes, int width, int height, int most)
+{
+    int n = 0;
+    if (boxes->n > 1) qsort(boxes->items, boxes->n, sizeof(*boxes->items), compare_boxes);
+    for (int i = 0; i < boxes->n && n < most; i++) {
+        const fastchart_text_box *a = &boxes->items[i];
+        /* A level text at the top, like the highest Y label, is where it is in
+         * every layout. */
+        double over = a->sin_t == 0 ? 0 : -a->y0;
+        over = fmax(fmax(over, a->y1 - height), fmax(-a->x0, a->x1 - width));
+        if (a->n > 0 && over > VISIBLE_CUT) n += CLASH_CUT;
+        for (int j = i + 1; j < boxes->n && n < most; j++) {
+            if (boxes->items[j].x0 >= a->x1) break;
+            n += pair_clash(boxes, a, &boxes->items[j]);
+        }
+    }
+    return n;
 }
 
 int fastchart_text_draw_rotated(fastchart_target_t *t,
@@ -286,7 +459,7 @@ int fastchart_text_draw_lines(fastchart_target_t *t,
     char family[64];
     /* Family name only feeds the NATIVE <text> branch; resolve lazily so
      * PATHS mode and PDF/raster renders skip the cache scan + snprintfs. */
-    int native = (t->kind != FASTCHART_TARGET_PDF
+    int native = (t->kind != FASTCHART_TARGET_PDF && !t->boxes
                   && t->u.svg.text_mode == FASTCHART_SVG_TEXT_NATIVE);
     if (native)
         fastchart_target_resolve_font_family(t, font_path, family,
@@ -324,6 +497,10 @@ int fastchart_text_draw_lines(fastchart_target_t *t,
             double offset = offsets ? offsets[line_no] : line_no * line_step;
             double line_x = (double)x + offset * sin_t;
             double line_y = (double)y + offset * cos_t;
+            if (t->boxes) {
+                keep_line(t->boxes, font_path, font_size, line_x, line_y, align,
+                          cos_t, sin_t, p, len);
+            } else
 #ifdef HAVE_FASTCHART_PDF
             if (t->kind == FASTCHART_TARGET_PDF) {
                 fc_pdf_emit_text_as_path(t->u.pdf.state, line_x, line_y,

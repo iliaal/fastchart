@@ -66,7 +66,8 @@ static inline void fastchart_category_label_room(fastchart_target_t *t,
     int longest = H - 3 - y - least->y1;
     if (angle == 45) longest = (int)(fmin(longest, least->x0 + at * (plot->x1 - least->x0) - 2) / 0.7072) - h;
     double width = plot->x1 - plot->x0;
-    fastchart_fit_label(angle, font, size, text, fastchart_extra_lines_height(t, font, size, text),
+    if (!t->label_layout.no_room) fastchart_fit_label(
+                        angle, font, size, text, fastchart_extra_lines_height(t, font, size, text),
                         longest, angle == 90 ? 1 : 0.5,
                         row->drawn ? fmax((at - row->at) * width, 1) : 0,
                         next ? fmax((next_at - at) * width, 1) : 0, next, &row->fit);

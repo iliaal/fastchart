@@ -48,7 +48,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   first, and at 45 degrees on top of it. `ArcDiagram` and `WordCloud` too.
 - Later lines of X and Y labels and axis titles get room, so they no longer run
   off the canvas or over other labels. Rotated X labels that are too close for
-  that go on one line. Ones closer than their text is high can still overlap.
+  that go on one line, or get up to 40% smaller where no other layout is clear.
 - `WordCloud` centers a word with line breaks in its space. Its later lines ran
   over other words or off the canvas.
 - `ArcDiagram` with `ORIENT_DOWN` draws node labels away from the baseline and

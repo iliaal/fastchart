@@ -354,12 +354,17 @@ void fastchart_reset_image_map_areas(fastchart_obj *b);
 void fastchart_reserve_image_map_areas(fastchart_obj *b, int cap);
 
 /* Height that the lines after the first add to `text`: 0 for one line. */
+int fastchart_later_lines_height(fastchart_target_t *t, const char *font,
+                                 double size, const char *text);
+
+/* The same for the margins, which may leave no room for those lines. */
 int fastchart_extra_lines_height(fastchart_target_t *t, const char *font,
                                  double size, const char *text);
 
 /* How a rotated label is drawn next to others. Distances are across its lines,
  * toward the label after it. */
 typedef struct {
+    bool join;        /* draw all lines on one, however long it gets */
     double *offsets;  /* of the lines from the last one, if not the usual ones */
     char *line;       /* its text on one line, if it is drawn that way */
     int length;       /* the width of that, or 0 */
