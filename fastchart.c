@@ -11143,26 +11143,28 @@ ZEND_METHOD(FastChart_StockChart, addATR)
     /* Wilder's ATR: TR = max(h-l, |h-prevClose|, |l-prevClose|), then a
      * Wilder-smoothed average of TR over `period`. */
     int p = (int)period;
-    double *tr = emalloc((size_t)n * sizeof(double));
-    tr[0] = c[0].high - c[0].low;
+    /* Reuse the true-range buffer for the final pane. Each TR is read
+     * once before its slot is overwritten by the warm-up gap or ATR. */
+    double *out = emalloc((size_t)n * sizeof(double));
+    out[0] = c[0].high - c[0].low;
     for (int i = 1; i < n; i++) {
         double hl = c[i].high - c[i].low;
         double hc = fabs(c[i].high - c[i - 1].close);
         double lc = fabs(c[i].low - c[i - 1].close);
         double m = hl > hc ? hl : hc;
-        tr[i] = m > lc ? m : lc;
+        out[i] = m > lc ? m : lc;
     }
-    double *out = emalloc((size_t)n * sizeof(double));
-    for (int i = 0; i < n; i++) out[i] = NAN;
     double sum = 0;
-    for (int i = 0; i < p; i++) sum += tr[i];
+    for (int i = 0; i < p; i++) {
+        sum += out[i];
+        out[i] = NAN;
+    }
     double atr = sum / (double)p;
     out[p - 1] = atr;
     for (int i = p; i < n; i++) {
-        atr = (atr * (double)(p - 1) + tr[i]) / (double)p;
+        atr = (atr * (double)(p - 1) + out[i]) / (double)p;
         out[i] = atr;
     }
-    efree(tr);
 
     char name[32];
     snprintf(name, sizeof(name), "ATR(%d)", p);
