@@ -13,6 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   channels two digits at a time. A 1,000-point area chart took 0.114 ms, not
   0.146 ms (median of five runs), on Linux x86-64; same SVG.
 
+- `StockChart::addATR()` reuses its true-range array for the final indicator
+  pane. For 4,096 generated hourly candles and a 14-bar period, incremental
+  peak PHP memory fell from 65,536 to 32,784 bytes (50% lower); building the
+  chart and adding ATR together used 11% less peak memory. Rendering the SVG
+  did not reduce peak memory. Wilder smoothing and output are unchanged.
+
 ### Fixed
 
 - `SunburstChart::setHierarchy()` stops copying nodes after a deferred PHP
