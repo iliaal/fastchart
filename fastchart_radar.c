@@ -50,6 +50,62 @@ static double radar_clamp_radius(double rr, double radius)
     return rr;
 }
 
+/* Pixels from the end of a spoke to its label. */
+#define RADAR_LABEL_GAP  16
+
+/* One axis label. `box` is what it covers around its anchor, which sits on
+ * the spoke's direction (cos_a, sin_a) from the center. */
+typedef struct {
+    const char *text;
+    double cos_a, sin_a;
+    fastchart_align align;
+    fastchart_box box;
+} radar_label;
+
+static fastchart_box radar_label_box(const radar_label *l, int cx, int cy, int radius)
+{
+    int x = cx + (int)((radius + RADAR_LABEL_GAP) * l->cos_a);
+    int y = cy + (int)((radius + RADAR_LABEL_GAP) * l->sin_a);
+    return (fastchart_box){ l->box.x0 + x, l->box.y0 + y, l->box.x1 + x, l->box.y1 + y };
+}
+
+/* Whether any two labels are less than 2 px apart. */
+static bool radar_labels_touch(const radar_label *labels, int n, int cx, int cy, int radius)
+{
+    fastchart_box boxes[MAX_RADAR_AXES];
+    for (int i = 0; i < n; i++) {
+        boxes[i] = radar_label_box(&labels[i], cx, cy, radius);
+        boxes[i].x1 += 2;
+        boxes[i].y1 += 2;
+        for (int j = 0; j < i; j++) {
+            if (fastchart_boxes_overlap(&boxes[i], &boxes[j])) return true;
+        }
+    }
+    return false;
+}
+
+/* The largest radius that keeps the labels 2 px inside the canvas, but at
+ * least half of `radius` and 40 px. Stays larger where labels would touch
+ * on the smaller circle. */
+static int radar_fit_labels(const radar_label *labels, int n, int cx, int cy,
+                            int radius, int W, int H)
+{
+    int lowest = radius / 2 > 40 ? radius / 2 : 40;
+    int fitted = radius;
+    for (int i = 0; i < n; i++) {
+        int r = radius;
+        for (; r > lowest; r--) {
+            fastchart_box b = radar_label_box(&labels[i], cx, cy, r);
+            if (b.x0 >= 2 && b.x1 <= W - 2 && b.y1 <= H - 2) break;
+        }
+        /* A centered label hardly moves sideways, so it may never fit. */
+        if (r <= lowest && labels[i].align == FASTCHART_ALIGN_CENTER) continue;
+        if (r < fitted) fitted = r;
+    }
+    while (fitted < radius && radar_labels_touch(labels, n, cx, cy, fitted)) fitted++;
+    return fitted;
+}
+
 int fastchart_radar_render_to_target(fastchart_radar_obj *self, fastchart_target_t *t)
 {
     if (self->n_series == 0) {
@@ -119,6 +175,35 @@ int fastchart_radar_render_to_target(fastchart_radar_obj *self, fastchart_target
         sin_a[i] = sin(angle);
     }
 
+    const char *font = fastchart_resolve_font((fastchart_obj *)self, FC_FONT_LABEL);
+    double base = self->font_size > 0 ? self->font_size : FASTCHART_DEFAULT_FONT_SIZE;
+    double size = fastchart_resolve_font_size((fastchart_obj *)self, FC_FONT_LABEL, base);
+    fastchart_obj *chart_base = (fastchart_obj *)self;
+    radar_label labels[MAX_RADAR_AXES];
+    int n_labels = 0;
+    if (font && chart_base->category_labels) {
+        for (int i = 0; i < n_axes && i < chart_base->n_category_labels; i++) {
+            const char *text = chart_base->category_labels[i];
+            if (!text || !*text) continue;
+            if (!fastchart_charge_element_label(t, chart_base, strlen(text))) break;
+            radar_label *l = &labels[n_labels++];
+            l->text = text;
+            l->cos_a = cos_a[i];
+            l->sin_a = sin_a[i];
+            if (cos_a[i] > 0.3) l->align = FASTCHART_ALIGN_LEFT;
+            else if (cos_a[i] < -0.3) l->align = FASTCHART_ALIGN_RIGHT;
+            else l->align = FASTCHART_ALIGN_CENTER;
+            if (forced_plot) continue;
+            int w = fastchart_text_width(t, font, size, text);
+            l->box = fastchart_label_box(t, font, size,
+                l->align == FASTCHART_ALIGN_CENTER ? -w / 2 : 0, (int)(size * 0.35),
+                l->align == FASTCHART_ALIGN_RIGHT, w, text);
+        }
+        if (!forced_plot) {
+            radius = radar_fit_labels(labels, n_labels, cx, cy, radius, W, H);
+        }
+    }
+
     const int rings = 4;
     for (int r = 1; r <= rings; r++) {
         double rr = (double)radius * (double)r / (double)rings;
@@ -135,26 +220,13 @@ int fastchart_radar_render_to_target(fastchart_radar_obj *self, fastchart_target
         fastchart_target_line(t, cx, cy, tx, ty, pal.axis, 1, FASTCHART_DASH_SOLID);
     }
 
-    const char *font = fastchart_resolve_font((fastchart_obj *)self, FC_FONT_LABEL);
-    double base = self->font_size > 0 ? self->font_size : FASTCHART_DEFAULT_FONT_SIZE;
-    double size = fastchart_resolve_font_size((fastchart_obj *)self, FC_FONT_LABEL, base);
-    fastchart_obj *chart_base = (fastchart_obj *)self;
-    if (font && chart_base->category_labels) {
-        for (int i = 0; i < n_axes; i++) {
-            const char *label = (i < chart_base->n_category_labels)
-                ? chart_base->category_labels[i] : NULL;
-            if (!label) continue;
-            if (!fastchart_charge_element_label(t, chart_base, strlen(label))) break;
-            int lx = cx + (int)((radius + 16) * cos_a[i]);
-            int ly = cy + (int)((radius + 16) * sin_a[i]);
-            fastchart_align align;
-            if (cos_a[i] > 0.3) align = FASTCHART_ALIGN_LEFT;
-            else if (cos_a[i] < -0.3) align = FASTCHART_ALIGN_RIGHT;
-            else align = FASTCHART_ALIGN_CENTER;
-            fastchart_text_draw(t, font, size, pal.text,
-                                lx, ly + (int)(size * 0.35),
-                                align, label, NULL, 0);
-        }
+    for (int i = 0; i < n_labels; i++) {
+        const radar_label *l = &labels[i];
+        int lx = cx + (int)((radius + RADAR_LABEL_GAP) * l->cos_a);
+        int ly = cy + (int)((radius + RADAR_LABEL_GAP) * l->sin_a);
+        fastchart_text_draw(t, font, size, pal.text,
+                            lx, ly + (int)(size * 0.35),
+                            l->align, l->text, NULL, 0);
     }
 
     int legend_colors[FASTCHART_MAX_RADAR_SERIES];
